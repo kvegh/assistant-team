@@ -105,8 +105,12 @@ handling; production destinations stay blocked. The existing source API, Git
 writer, CaC Vault and source CA credentials save the transition in encrypted CaC
 and source inventory. Failed setup keeps isolation; failed publication fails the
 job. Use `guest_config` tags to verify an existing guest without recloning it.
-The current shared pin selects AutoDeploy `a896c28c` (0.62.5), including its
-Core 2.20-compatible YAML serializer. Resume an already verified guest with
+The current shared pin selects AutoDeploy `a0350761` (0.62.7), including its
+Core 2.20-compatible YAML serializer and bounded repair of missing canonical
+current-generation Windows release identities. Identity and production guards
+remain in place; unknown owners and other policy changes refuse. The pin update
+requires normal AAP synchronization and separate live acceptance.
+Resume an already verified guest with
 `guest_config` after synchronizing the caller; do not recreate its disk. It reads each
 instance's Zabbix firewall settings from its `zabbix.configuration.firewall`
 section. Publish and synchronize this caller with the matching encrypted CaC

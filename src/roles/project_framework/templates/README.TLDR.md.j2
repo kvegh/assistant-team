@@ -39,10 +39,17 @@ encrypted generic profile may enable `container_build_http_bootstrap: true`
 for public IPv4 HTTP after verified ownership publication; other profiles default
 off. Private/reserved and production destinations remain blocked. Full release
 waits for all software and model-free validation; exact retirement removes the
-guest's own HTTP permission. Shared native-firewall implementation `a896c28c`
-(0.62.5) is pinned and supports the Core 2.20 YAML dumper factory; a saved
+guest's own HTTP permission. Shared native-firewall implementation `a0350761`
+(0.62.7) is pinned and supports the Core 2.20 YAML dumper factory; a saved
 override must match the maintained default. After synchronizing this caller,
 continue an already verified guest with `guest_config` rather than recreating it.
+The selected backport also reconciles only proven missing canonical Windows
+release identities from the current generation on the exact hypervisor. Unknown
+or foreign owners, reordered identities and other policy changes still refuse;
+the existing production and guest identity guards remain unchanged. Planning
+stays read-only, and normal native verification/application precedes publication.
+Repaired PATCHes use bounded preimage/readback checks. AAP synchronization and
+live acceptance of this caller remain separate from publishing the pin.
 This shared source reads instance Zabbix firewall settings from
 `zabbix.configuration.firewall`. Update its encrypted CaC layout and caller pin
 together; a stale explicit dependency override is refused.

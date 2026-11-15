@@ -472,8 +472,16 @@ independently checks the running guest's devices. A description saved with
 `virsh desc --config` after startup need not appear in running XML; any live copy
 must still match. Failed helper output is checked before JSON parsing or rollback.
 
-The current dependency pin selects AutoDeploy implementation `a896c28c` (0.62.5),
-a logging-only backport of the same accepted runtime.
+The current dependency pin selects AutoDeploy implementation `a0350761` (0.62.7),
+a minimal backport of the reviewed runtime with bounded Source policy-alias
+reconciliation. Before the existing release guard validates the current guest,
+it proves and fills only missing canonical Windows NIC releases from the current
+generation on the exact hypervisor. Foreign or unknown owners, reordered existing
+identities and other policy changes still refuse. Planning remains read-only;
+existing native checks and application precede publication. Opt-in repaired PATCHes
+check the complete preimage and exact readback without claiming atomic CAS.
+This caller pin update requires normal AAP synchronization and separate live
+acceptance; publishing this branch does not activate it on a controller.
 Its native YAML serializer supports Core 2.20's dumper factory. The previous
 dependency could abort after guest verification, before publication; resume that
 existing guest with `guest_config` after synchronizing this caller. Local

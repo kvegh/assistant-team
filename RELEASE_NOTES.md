@@ -1,5 +1,19 @@
 # Release notes
 
+## 1.12.7
+
+Pin the shared Linux lifecycle caller to reviewed AutoDeploy `a0350761` (0.62.7).
+The minimal backport reconciles only proven missing canonical current-generation
+Windows release identities on the exact hypervisor. Preserve the exact guest and
+production guards, read-only planning, native verification/application before
+publication, and bounded opt-in preimage/readback checks. Keep other runtime
+settings and permissions unchanged. Update current operator guides; controller
+synchronization and live caller acceptance remain separate gates.
+
+Validation: all 34 focused recovery, complete-deployment and upstream caller tests
+passed on cached Core 2.20.10 using a public tar-stream copy with networking
+disabled and no host bind mounts or permission changes.
+
 ## 1.12.6
 
 Document implementation `12dbd7322fa6b38315f70700a704bb09db7b9821`, its

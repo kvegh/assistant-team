@@ -16,9 +16,17 @@ IPv6 quarantine are retained. Runtime identity checks, atomic apply, readback,
 durable publication and bounded rollback are implemented in the shared AutoDeploy
 role. Failed publication must be resolved before the deployment reports success.
 
-The current pin selects AutoDeploy implementation `a896c28c` (0.62.5).
+The current pin selects AutoDeploy implementation `a0350761` (0.62.7).
 This includes the native YAML serializer compatible with Core 2.20's dumper
-factory. The old dependency could fail while loading publication code after
+factory and bounded Source policy-alias reconciliation. It fills only proven
+missing current-generation Windows NIC release identities on the selected
+hypervisor before invoking the unchanged exact guest-release guard. Extra or
+reordered identities, unknown or foreign owners and other policy changes refuse.
+Planning remains read-only. Existing native verification and application must
+succeed before publication; only repaired policy PATCHes receive bounded exact
+preimage/readback checks. These checks do not provide atomic CAS. Synchronizing
+and accepting this caller on AAP remain separate operational steps.
+The old dependency could fail while loading publication code after
 the guest had passed verification. Synchronize the caller and use `guest_config`
 to continue on that same guest; local compatibility checks are not live
 publication acceptance.
