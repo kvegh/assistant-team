@@ -2556,3 +2556,29 @@ registration/repair dependencies remain until a verified handoff replaces them.
 This documents future work and changes no deployment behavior, existing hold,
 credentials or VM state. Documentation references, exact requested checkbox
 count, whitespace and unchanged deployment/repair sources were checked.
+
+## 2026-11-15 — Show existing Linux deployment diagnostics temporarily
+
+Implementation `12dbd7322fa6b38315f70700a704bb09db7b9821` follows the owner's
+explicit `no_log: false` request until a clean deployment is verified. Twelve
+YAML files in the existing basic Linux VM path change 44 logging values. Its
+shared encrypted configuration loader follows the same visibility policy in
+other callers. Native argument redaction, authentication, TLS, identity,
+ownership, isolation and cleanup behavior remain unchanged. Raw job logs stay
+private and must be redacted before sharing or committing evidence.
+
+The existing release selector moves only to immutable AutoDeploy dependency
+`a896c28c7fc66c097acf7f8a0a899fd5c2d349b1` (0.62.5), whose implementation
+`afffa8ea3624551efae80310f0344294c7e9d728` backports logging to the exact
+previously accepted source. No later runtime features or alternative creator
+are adopted. Structural comparisons prove all other runtime values and scalar
+types identical; native argument specifications and Python code are unchanged.
+
+Seven focused identity, SSH, immutable-pin and native-policy refusal tests and
+the basic playbook syntax check passed on actual cached Core 2.20.10. The
+final dependency-selector guard passed again after the new pin was selected.
+The dependency's 20 unchanged release/retirement tests passed; its existing
+hidden-output fixture was updated to the requested visible error policy and
+passed alongside the separate native CLI sanitization test. Offline containers
+used no network, host mounts or writable root filesystem. No live AAP setting,
+VM, guest or deployment job was changed by this code publication.

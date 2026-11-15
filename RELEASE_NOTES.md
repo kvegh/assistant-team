@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.12.6
+
+Document implementation `12dbd7322fa6b38315f70700a704bb09db7b9821`, its
+temporary logging policy, exact accepted-source dependency preservation and
+focused native Core 2.20 checks. Live deployment remains a separate gate.
+
 ## 1.12.5
 
 Apply the owner's temporary `no_log: false` policy to the existing basic Linux
