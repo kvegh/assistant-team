@@ -5,10 +5,10 @@
     path: /tmp
     prefix: linux-vm-bootstrap-
   register: __linux_vm_bootstrap
-  no_log: true
+  no_log: false
 
 - name: Prepare only the new clone's access and public identity
-  no_log: true
+  no_log: false
   block:
     - name: Generate unique guest host keys before its first boot
       ansible.builtin.command:
@@ -86,4 +86,4 @@
         path: "{{ __linux_vm_bootstrap.path }}"
         state: absent
       when: __linux_vm_bootstrap.path is match('^/tmp/linux-vm-bootstrap-[A-Za-z0-9_-]+$')
-      no_log: true
+      no_log: false

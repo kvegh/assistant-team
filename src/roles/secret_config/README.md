@@ -12,4 +12,6 @@ secrets checkout's `vaults/configuration` directory. The `bootstrap_auth` input
 uses `../bootstrap-auth_vault.yml` relative to that root and can instead be
 injected with `AC_AGENTS_BOOTSTRAP_AUTH_VAULT_FILE`. Missing inputs fail without
 falling back to the application repository. Configuration contents are loaded
-under `no_log`; an existing Vault password/credential remains required.
+with the existing Vault password/credential. The owner's temporary deployment
+policy currently sets `no_log: false` on this shared loader; resulting raw job
+logs remain private and must be redacted before sharing or retaining evidence.

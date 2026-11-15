@@ -1,3 +1,8 @@
+Linux deployment currently uses the owner's temporary `no_log: false` policy.
+The basic VM path and shared external-file loader show diagnostics. Native
+argument redaction and access, identity and isolation checks remain unchanged.
+Keep raw logs private, redact before sharing and never commit decrypted values.
+
 Set the installed root before running commands:
 
 ## Normal upstream-image clients
@@ -34,8 +39,8 @@ encrypted generic profile may enable `container_build_http_bootstrap: true`
 for public IPv4 HTTP after verified ownership publication; other profiles default
 off. Private/reserved and production destinations remain blocked. Full release
 waits for all software and model-free validation; exact retirement removes the
-guest's own HTTP permission. Shared native-firewall implementation `f22171b8`
-(0.62.3) is pinned and supports the Core 2.20 YAML dumper factory; a saved
+guest's own HTTP permission. Shared native-firewall implementation `a896c28c`
+(0.62.5) is pinned and supports the Core 2.20 YAML dumper factory; a saved
 override must match the maintained default. After synchronizing this caller,
 continue an already verified guest with `guest_config` rather than recreating it.
 This shared source reads instance Zabbix firewall settings from

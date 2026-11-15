@@ -8,7 +8,7 @@
       - hactar_source_public_ip is string
     fail_msg: Supply the reviewed Hactar revision and existing protected source identity before changing guest access.
     quiet: true
-  no_log: true
+  no_log: false
 
 - name: Require a completed verified recovery guest and a pinned implementation
   ansible.builtin.assert:
@@ -26,7 +26,7 @@
         (lookup('ansible.builtin.file', role_path ~ '/defaults/main.yml') | from_yaml).linux_recovery_release_revision
       - linux_recovery_release_operation in ['release_guest', 'guest_bootstrap_https', 'guest_bootstrap_http']
     fail_msg: Finish authenticated guest verification and select the reviewed release implementation before changing isolation.
-  no_log: true
+  no_log: false
   when: linux_recovery_release_operation != 'retire_guest'
 
 - name: Require the exact persisted generic guest retirement inputs
@@ -43,7 +43,7 @@
         (lookup('ansible.builtin.file', role_path ~ '/defaults/main.yml') | from_yaml).linux_recovery_release_revision
     fail_msg: Plan or publish only the exact persisted generic guest on its independently pinned hypervisor.
   when: linux_recovery_release_operation == 'retire_guest'
-  no_log: true
+  no_log: false
 
 - name: Allocate a private execution-environment checkout
   ansible.builtin.tempfile:

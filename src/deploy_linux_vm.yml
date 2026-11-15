@@ -3,7 +3,7 @@
   hosts: hypervisor
   become: true
   gather_facts: false
-  no_log: true
+  no_log: false
   tags: [provision]
   pre_tasks:
     - name: Load the external encrypted environment
@@ -36,7 +36,7 @@
   hosts: provisioned_linux_guest
   gather_facts: false
   become: true
-  no_log: true
+  no_log: false
   tags: [guest_config, offline_recovery]
   pre_tasks:
     - name: Load the external encrypted environment

@@ -1,5 +1,11 @@
 # Assistant team: commands
 
+The owner temporarily requires `no_log: false` for Linux deployment until a
+clean run is verified. The basic VM path and its shared external-file loader
+now show diagnostics. Native argument redaction and all access, identity and
+isolation checks remain unchanged. Raw logs are private; redact before sharing
+and never commit logs or decrypted settings. This starts no live operation.
+
 [Linux deployment follow-up](TODO.md#linux-vm-deployment-boundaries-and-shared-code) tracks clarification of the basic and complete Linux
 playbooks and reuse of the umbrella generic RHEL VM deployment for basic VM
 creation. This remains planned work; current deployment behavior is unchanged.
@@ -99,7 +105,7 @@ handling; production destinations stay blocked. The existing source API, Git
 writer, CaC Vault and source CA credentials save the transition in encrypted CaC
 and source inventory. Failed setup keeps isolation; failed publication fails the
 job. Use `guest_config` tags to verify an existing guest without recloning it.
-The current shared pin selects AutoDeploy `f22171b8` (0.62.3), including its
+The current shared pin selects AutoDeploy `a896c28c` (0.62.5), including its
 Core 2.20-compatible YAML serializer. Resume an already verified guest with
 `guest_config` after synchronizing the caller; do not recreate its disk. It reads each
 instance's Zabbix firewall settings from its `zabbix.configuration.firewall`

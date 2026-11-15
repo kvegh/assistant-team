@@ -3,6 +3,20 @@
 This code repository is public. Environment configuration and authentication
 snapshots stay encrypted in the private companion repository, `assistant-team-secrets`.
 
+## Temporary Linux deployment logging
+
+The owner requested `no_log: false` until a clean deployment is verified. The
+existing basic Linux VM deployment and its called input, configuration-loader,
+identity, bootstrap and release tasks now expose their diagnostic output. The
+shared external configuration loader follows this policy wherever it is called.
+Native credential-argument redaction and all authentication, TLS, identity,
+ownership, isolation and cleanup checks are unchanged. Keep raw job logs private
+and redact them before sharing; never commit them or decrypted settings.
+
+This logging-only change does not adopt a new VM creator, run a deployment or
+prove a failure-free installation. Independently pinned downstream task sources
+must select the same accepted behavior with its logging-only backport.
+
 Version 1.0.0 consolidates the approved deployment, environment layout, native team communication and private-reader features. See [release notes](RELEASE_NOTES.md#100) for scope and live-verification limits. Existing deployments are not automatically migrated.
 
 Current communication development continues with agents-connector and tmux.
@@ -458,7 +472,8 @@ independently checks the running guest's devices. A description saved with
 `virsh desc --config` after startup need not appear in running XML; any live copy
 must still match. Failed helper output is checked before JSON parsing or rollback.
 
-The current dependency pin selects AutoDeploy implementation `f22171b8` (0.62.3).
+The current dependency pin selects AutoDeploy implementation `a896c28c` (0.62.5),
+a logging-only backport of the same accepted runtime.
 Its native YAML serializer supports Core 2.20's dumper factory. The previous
 dependency could abort after guest verification, before publication; resume that
 existing guest with `guest_config` after synchronizing this caller. Local
@@ -576,16 +591,16 @@ host limit, because the later play runs against a dynamically added guest.
 If offline customization failed before a VM was defined, use the `offline_recovery`
 job tag to resume customization and boot from the existing disk without repeating
 the copy or cleanup. Recovery refuses to customize a disk associated with a defined
-VM. For that identity task alone, `vm_identity_diagnostics: true` reveals its command
-result temporarily; other task output and guest credentials remain protected.
-The diagnostic default remains off.
-For guest resource mismatches, `vm_guest_verification_diagnostics: true` reveals
-only the verification assertion and basic OS, hostname, CPU, and memory values.
-Guest connection and subscription credentials remain protected.
+VM. The owner's current temporary logging policy already exposes identity and
+guest-resource verification diagnostics without either former diagnostic flag.
+Raw logs can contain environment and credential values: keep them private and
+redact them before sharing. Native module credential-argument redaction remains
+in force.
 
 The golden image supplies the guest access configuration. Provisioning resets
-the cloned machine identity and host keys. Logs are protected with `no_log`;
-verified VM details are stored in AAP job artifacts. Keep controller access
+the cloned machine identity and host keys. Deployment logs currently follow the
+temporary visible-logging policy; verified VM details are stored in AAP job
+artifacts. Keep controller access
 restricted, and record deployment details in the encrypted configuration file.
 
 ## Deployment status

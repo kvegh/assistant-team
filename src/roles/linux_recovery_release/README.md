@@ -16,7 +16,7 @@ IPv6 quarantine are retained. Runtime identity checks, atomic apply, readback,
 durable publication and bounded rollback are implemented in the shared AutoDeploy
 role. Failed publication must be resolved before the deployment reports success.
 
-The current pin selects AutoDeploy implementation `f22171b8` (0.62.3).
+The current pin selects AutoDeploy implementation `a896c28c` (0.62.5).
 This includes the native YAML serializer compatible with Core 2.20's dumper
 factory. The old dependency could fail while loading publication code after
 the guest had passed verification. Synchronize the caller and use `guest_config`

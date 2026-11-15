@@ -25,7 +25,7 @@
     linux_guest_crash_memory_mb: "{{ (__linux_guest_crash_memory.content | default('MA==') | b64decode | trim | int) // 1048576 }}"
 
 - name: Verify Linux, hostname, and requested resources
-  no_log: "{{ not (vm_guest_verification_diagnostics | default(false) | bool) }}"
+  no_log: false
   ansible.builtin.assert:
     that:
       - ansible_facts.system == 'Linux'

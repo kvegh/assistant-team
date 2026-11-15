@@ -16,7 +16,7 @@
       - hactar_source_public_ip is defined
       - hactar_source_public_ip is string
     fail_msg: Use the verified recovery inventory and explicit generic guest bootstrap inputs.
-  no_log: true
+  no_log: false
 
 - name: Allocate private controller-side hypervisor trust
   ansible.builtin.tempfile:
@@ -39,7 +39,7 @@
   delegate_to: localhost
   become: false
   check_mode: false
-  no_log: true
+  no_log: false
 
 - name: Bind remote actions to the pinned managed account and SSH keys
   ansible.builtin.set_fact:
@@ -52,7 +52,7 @@
     ansible_ssh_host_key_checking: true
     ansible_ssh_common_args: >-
       -o StrictHostKeyChecking=yes -o UserKnownHostsFile={{ __linux_vm_recovery_trust.path | quote }}
-  no_log: true
+  no_log: false
 
 - name: Verify the actual recovery hypervisor identity before a disk write
   ansible.builtin.command:
@@ -61,7 +61,7 @@
   check_mode: false
   register: __linux_vm_recovery_machine
   failed_when: __linux_vm_recovery_machine.stdout | trim != provisioning.hypervisor_pin.machine_id
-  no_log: true
+  no_log: false
 
 - name: Read the same public lifecycle dependency used for final guest release
   ansible.builtin.include_vars:
@@ -75,7 +75,7 @@
       - __linux_vm_firewall_dependency.linux_recovery_release_revision is match('^[0-9a-f]{40}$')
       - __linux_vm_firewall_dependency.linux_recovery_release_revision != '0000000000000000000000000000000000000000'
     quiet: true
-  no_log: true
+  no_log: false
 
 - name: Allocate this preflight's public source workspace in the execution environment
   ansible.builtin.tempfile:
@@ -136,7 +136,7 @@
     follow: false
     checksum_algorithm: sha256
   register: __linux_vm_source_image
-  no_log: true
+  no_log: false
 
 - name: Require a regular saved generic image
   ansible.builtin.assert:
@@ -145,4 +145,4 @@
       - not (__linux_vm_source_image.stat.islnk | default(false))
       - __linux_vm_source_image.stat.checksum | length == 64
     fail_msg: Select the already verified regular upstream image on the recovery hypervisor.
-  no_log: true
+  no_log: false

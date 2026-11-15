@@ -1,5 +1,13 @@
 # Release notes
 
+## 1.12.5
+
+Apply the owner's temporary `no_log: false` policy to the existing basic Linux
+VM path and its called shared configuration loader. Select the logging-only
+AutoDeploy dependency backport of the exact accepted runtime. Preserve native
+argument redaction and all nonlogging behavior, credentials, identity checks,
+isolation and cleanup. Raw job output remains private; no live job is launched.
+
 ## 1.12.0 — normal upstream-image clients
 
 Adds an explicit normal-client input path with pinned image/network/SSH identity

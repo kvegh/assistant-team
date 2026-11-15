@@ -15,7 +15,7 @@
          (lookup('ansible.builtin.env', secret_config_environment_variables[secret_config_name])
           or (assistant_secret_config_root | default(secret_config_default_root))
              ~ '/' ~ secret_config_filenames.get(secret_config_name, secret_config_name ~ '_vault.yml')) }}
-  no_log: true
+  no_log: false
 
 - name: Locate the configuration on the Ansible controller
   ansible.builtin.stat:
@@ -26,7 +26,7 @@
   connection: local
   become: false
   register: _secret_config_stat
-  no_log: true
+  no_log: false
 
 - name: Require an accessible external encrypted configuration
   ansible.builtin.assert:
@@ -45,4 +45,4 @@
   ansible.builtin.include_vars:
     file: "{{ _secret_config_stat.stat.path }}"
     name: "{{ secret_config_namespace if secret_config_namespace | length > 0 else omit }}"
-  no_log: true
+  no_log: false

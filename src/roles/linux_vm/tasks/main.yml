@@ -115,7 +115,7 @@
     checksum_algorithm: sha256
   register: __linux_vm_upstream_clone
   when: linux_vm_upstream is defined
-  no_log: true
+  no_log: false
 
 - name: Require the new normal clone to retain the selected source image hash
   ansible.builtin.assert:
@@ -125,7 +125,7 @@
       - __linux_vm_upstream_clone.stat.checksum == provisioning.source_image_sha256
     fail_msg: Preserve the new clone and investigate the image mismatch before resizing or customization.
   when: linux_vm_upstream is defined
-  no_log: true
+  no_log: false
 
 - name: Resize the cloned disk
   ansible.builtin.command:
@@ -145,7 +145,7 @@
 
 - name: Customize hostname and unique guest identity
   tags: [offline_recovery]
-  no_log: "{{ not (vm_identity_diagnostics | default(false) | bool) }}"
+  no_log: false
   when: not (provisioning.generic_image | default(false) | bool)
   ansible.builtin.command:
     argv:

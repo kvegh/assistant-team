@@ -16,6 +16,12 @@ AC_AGENTS_ROOT={{ assistant_install_root | quote }}
 
 # Assistant team operator guide
 
+Linux deployment currently follows the owner's temporary `no_log: false`
+diagnostic policy. The basic VM path and shared external-file loader show
+output; native argument redaction and identity, access and isolation checks
+remain unchanged. Keep raw logs private and redact before sharing. Never commit
+logs or decrypted settings. This guide update starts no deployment.
+
 [Linux deployment follow-up](https://github.com/kvegh/assistant-team/blob/main/TODO.md#linux-vm-deployment-boundaries-and-shared-code) tracks clarification of the basic and complete Linux
 playbooks and reuse of the umbrella generic RHEL VM deployment for basic VM
 creation. This remains planned work; current deployment behavior is unchanged.
@@ -34,7 +40,7 @@ encrypted generic profile may enable `container_build_http_bootstrap: true`
 for public IPv4 HTTP after verified ownership publication; other profiles default
 off. Private/reserved and production destinations remain blocked. Full release
 waits for all software and model-free validation; exact retirement removes the
-guest's own HTTP permission. Shared implementation `f22171b8` (0.62.3) is pinned
+guest's own HTTP permission. Shared implementation `a896c28c` (0.62.5) is pinned
 and includes its Core 2.20-compatible YAML serializer. After synchronizing the
 caller, continue an already verified guest with `guest_config`; do not recreate it.
 This shared source reads instance Zabbix firewall settings from
@@ -595,7 +601,7 @@ and source inventory using its source API/writer/Vault credentials. Failed setup
 keeps isolation; incomplete publication fails the job. To verify an existing
 generic guest without recloning it, use the same deployment with `guest_config`.
 
-The shared guest-release dependency is pinned to reviewed AutoDeploy `f22171b8`,
+The shared guest-release dependency is pinned to reviewed AutoDeploy `a896c28c`,
 using native Ansible firewall tasks and existing encrypted CaC. An
 explicit saved override must match that maintained pin.
 It publishes the verified guest user/port both inside `vm_resource` and as

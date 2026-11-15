@@ -19,12 +19,12 @@
       - __linux_vm_environment.provisioning.guest_ssh_user | length > 0
       - __linux_vm_environment.provisioning.guest_ssh_password | length > 0
     fail_msg: Provide the normal upstream image, exact hash and routing pins; guest login stays in the existing encrypted environment.
-  no_log: true
+  no_log: false
 
 - name: Merge normal image routing without replacing protected guest access
   ansible.builtin.set_fact:
     provisioning: "{{ __linux_vm_environment.provisioning | combine(linux_vm_upstream) }}"
-  no_log: true
+  no_log: false
 
 - name: Refuse conflicting higher priority normal image or credential inputs
   ansible.builtin.assert:
@@ -43,4 +43,4 @@
       - provisioning.guest_ssh_password == __linux_vm_environment.provisioning.guest_ssh_password
       - provisioning.guest_become_password == __linux_vm_environment.provisioning.guest_become_password
     fail_msg: Preserve the complete selected normal image route and the existing encrypted bootstrap login.
-  no_log: true
+  no_log: false
