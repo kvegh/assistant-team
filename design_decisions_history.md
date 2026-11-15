@@ -1,5 +1,22 @@
 # Design decisions history
 
+## Adopt the bounded Windows Source policy repair — 2026-11-15
+
+Implementation `ece619be5a6aeda24e8bb3d831e4fab8128c43a9` selects reviewed
+AutoDeploy `a03507614a4e8812bd0d39031bb1a974b7bd78ac` (0.62.7) for the
+existing Linux recovery lifecycle caller. That minimal immutable dependency
+reconciles only proved missing canonical Windows release identities from the
+same generation and hypervisor, preserving exact guest, production and policy
+guards. Other caller runtime settings and permissions remain unchanged.
+
+Current source documentation, role documentation and both installed operator
+guide templates describe the maintained pin and its bounded behavior. All
+34 focused recovery, complete-deployment and upstream caller tests passed
+offline under cached Core 2.20.10. The public test copy ran inside the normal
+container filesystem with networking disabled and host access settings
+unchanged. Publication and controller synchronization do not establish live
+automatic-repair acceptance; that remains a separate deployment gate.
+
 ## Select the existing Core 2.20-compatible publication dependency — 2026-11-13
 
 Implementation `536b51f6ae9dd562e279a84466a6d668649ca402` (1.11.22) advances

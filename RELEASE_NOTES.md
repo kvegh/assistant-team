@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.12.8
+
+Document implementation `ece619b`, the reviewed dependency boundary, aligned
+operator guides and 34 passing native Core 2.20 caller tests. Live automatic
+repair remains a separate acceptance gate.
+
 ## 1.12.7
 
 Pin the shared Linux lifecycle caller to reviewed AutoDeploy `a0350761` (0.62.7).
