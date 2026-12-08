@@ -1,11 +1,24 @@
 ---
 # Retire the assistant team VM (job template "Assistant Team - Retire VM"):
-# power it off, remove its definition and its disk <vm_dir>/<name>.qcow2.
+# unregister it from Red Hat, power it off, remove its definition and its disk <vm_dir>/<name>.qcow2.
 # Keeps the base image and the DHCP reservation (the next deploy reuses it).
 # The deployer's infra node creates the VM again.
 #
 # Host variables of the hypervisor (AAP inventory "Assistant Team"):
 # assistant_team_vm (VM name), assistant_team_vm_dir (directory of the disk).
+
+- name: Unregister the VM from Red Hat
+  hosts: assistant_team
+  gather_facts: false
+  become: true
+  # A VM that is already gone has nothing to unregister.
+  ignore_unreachable: true
+  tasks:
+    - name: Unregister
+      ansible.builtin.include_role:
+        name: redhat.rhel_system_roles.rhc
+      vars:
+        rhc_state: absent
 
 - name: Retire the VM
   hosts: hypervisor

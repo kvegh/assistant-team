@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Retire unregisters the VM from Red Hat (2.0.0) — 2026-12-08 19:02 CET
+
+User decision (2026-12-08 CET, in chat): "Assistant Team - Retire VM" first
+unregisters the VM from Red Hat (certified `redhat.rhel_system_roles.rhc`,
+`rhc_state: absent`, unreachable VM tolerated), like the AIOps and sniper
+destroy jobs, so rebuilds leave no stale registrations. Interim: the shared
+"AutoDeploy - Retire RHEL VMs" job template (decided, built after the full
+test) will replace this playbook. Part of the unreleased 2.0.0.
+
 ## Version 2.0.0 for the lean rewrite — 2026-12-08 18:08 CET
 
 User decision (2026-12-08 CET, in chat): the lean rewrite is a MAJOR release,
