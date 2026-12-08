@@ -1,5 +1,10 @@
 # Design decisions history
 
+## Version 2.0.0 for the lean rewrite — 2026-12-08 18:08 CET
+
+User decision (2026-12-08 CET, in chat): the lean rewrite is a MAJOR release,
+2.0.0 instead of the provisional 1.13.0 of the entry below.
+
 ## Lean rewrite of the deployment (1.13.0) — 2026-12-08 14:10 CET
 
 Who: user decisions of 2026-12-08 (CET, chat); implemented by the agent
