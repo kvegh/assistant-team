@@ -1,5 +1,94 @@
 # Design decisions history
 
+## Lean rewrite of the deployment (1.13.0) — 2026-12-08 14:10 CET
+
+Who: user decisions of 2026-12-08 (CET, chat); implemented by the agent
+(Claude), local commit, not pushed. Basis: the review
+`assistant-team-analysis/00-overview.md` (+ 01-03) of HEAD 46e3073.
+
+User decisions:
+- Scope: only Ansible code rewritten. The application (team CLI
+  connector-team.py, project-team.py, hooks, login helpers native-cli.py and
+  login-result.py, vertex-runtime.py, passive readers, project extras
+  archive/rename) is unchanged and deployed as before.
+- All five harnesses and all eight login profiles stay; profiles without a
+  role are "tbd" (installed, login possible, no container). The four hidden
+  roles stay. The team composition is configuration in the private CaC, one
+  source used by the deployment.
+- Saved logins: restore best effort (restore what exists, report missing,
+  never fail); manual refresh; the refresh, transfer and recovery stacks and
+  their job templates are dropped.
+- No isolation firewall/release (external AutoDeploy clone and its four
+  credentials dropped).
+- VM: generic RHEL 9.9 image through AutoDeploy's shared role rhel_vm, built
+  by the deployer's infra node; fixed host in the private CaC, no runtime AAP
+  registration; address in the assistant team range .40-.49. Shutdown and
+  Retire job templates kept (retire = VM + disk <name>.qcow2). Dropped: auth
+  recovery/transfer test job templates, "Generic Linux VM Deployment",
+  "Deploy AIOps Linux Demo VM" and src/deploy_linux_vm.yml (the rewritten
+  AIOps use case does not use them).
+- Secrets: one env_variables.yml with inline vault values (vault ID cac), no
+  custom credential type with file injection, no second vault password.
+- Vertex: the deployment writes project, region and models of claude-work
+  and gemini-work into .vertex.json and the Gemini settings; Google Cloud CLI
+  installed by default.
+- Dropped: shared-hypervisor protection, inventory-registration repair,
+  job template/credential bootstrap via uri, legacy/migration roles,
+  alternative entry playbooks, deploy-environment.py + callback, dead and
+  repair Python, duplicated copies, play-wide no_log, the temporary
+  no_log: false of the secret loader.
+- Kept: Podman host, one image per harness, Agents Connector broker, app
+  file deployment, systemd user units, native CLI copies in the profile
+  directories, the on-VM check validate_projects.py.
+- Tests: the offline suite (8,020 lines) replaced by the functional test
+  playbooks/functional-test.yml (README, "Functional test").
+- Version: 2.0.0 would be the semantic bump (MAJOR = user decision); 1.13.0
+  is used until the user decides.
+
+Result: playbooks/aap-infra.yml (VM + install + test), role assistant_team
+(host, images, connector, profiles, logins), functional-test.yml,
+shutdown.yml, retire.yml; application moved unchanged to app/. Removed
+src/ (36 roles, 18 playbooks, plugins, tooling), tests/, docs/, release
+notes, TODO, session rules and other process documents (Git history keeps
+them).
+
+Agent choices (2026-12-08):
+- Application files moved to app/ (git mv, content unchanged) to separate
+  product and deployment; the source-tree fallback paths of the application
+  (parents[3]/lib) are not used on the VM.
+- One image per harness: the tmux/python3/procps layer folded into the two
+  Containerfiles; image names stay assistant-connector-<flavour>:<version>
+  (what connector-team.py starts).
+- Images built with redhat.rhel_system_roles.podman_image (module of the
+  certified collection, used before) instead of containers.podman.
+- CLI copies leave the images through a `podman run … tar | tar` shell pipe
+  (gap: no module; keeps ownership and labels); hard-linked copies for the
+  second account of the same CLI as before.
+- Saved logins stored as a YAML list {path, content(base64)} (7 files, about
+  10 KB): small enough for one inline vault value, so no encrypted file; the
+  .vertex.json entries of the old snapshot became configuration.
+- All eight profiles enabled in environment.conf (seeded once; `team setup`
+  changes it); the Codex config.toml written for both Codex profiles (seeded
+  once), as the old restore did for restored profiles.
+- Global role directories only hold profile.json and the four directories;
+  the role prompt files at the global level (non-project mode) dropped.
+- VM size 4 vCPUs, 8 GiB, 40 GB (old: 2, 4 GiB, 20 GB): eight containers per
+  running project at up to 768 MiB each.
+- Job template "Assistant Team - Functional Test" added to rerun the test
+  after a change or before a demo.
+- Guest operator guide replaced by a short command guide (old: 635 + 352
+  lines of history).
+- CI workflow, pre-commit, bump-version and quality wrapper removed with the
+  offline suite; ansible.cfg removed (no needed setting).
+
+Verification (offline, no VM, no AAP): YAML load; `ansible-playbook
+--syntax-check` of all four playbooks with ansible-core 2.16 and in
+ee-proj-aap-cac:2.0.0 (core 2.20.10) with AutoDeploy's roles; ansible-lint
+clean except the unresolved podman_image module in the lint environment;
+Jinja of the role rendered with the private configuration (roster,
+environment.conf, .native-install.json, links, Vertex files equal to the old
+snapshot's values). Not verified: a deployment on the test hypervisor.
+
 ## Adopt the bounded Windows Source policy repair — 2026-11-15
 
 Implementation `ece619be5a6aeda24e8bb3d831e4fab8128c43a9` selects reviewed

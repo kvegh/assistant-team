@@ -1,0 +1,13 @@
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+ARG PACKAGE
+ARG PACKAGE_VERSION
+# tmux: the team's wake path and attach; python3 and procps as in the Node
+# images (the connector hooks run with python3).
+RUN apt-get update && apt-get install -y --no-install-recommends git ripgrep ca-certificates tmux python3 procps \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir "${PACKAGE}==${PACKAGE_VERSION}" \
+    && useradd --uid 1000 --create-home --shell /bin/bash agent
+ENV HOME=/home/agent
+USER 1000:1000
+WORKDIR /workspace

@@ -1,0 +1,101 @@
+---
+# Container host: the runtime account with rootless Podman, its user manager
+# running without a login and allowed to limit containers, and the SELinux
+# domain of the Codex sandbox.
+
+# slirp4netns: the team's containers use --network=slirp4netns; acl: Ansible
+# needs it to run tasks as the unprivileged account.
+- name: Install the host packages
+  ansible.builtin.dnf:
+    name: [slirp4netns, python3, acl, tar]
+    state: present
+
+- name: Create the runtime account
+  ansible.builtin.user:
+    name: "{{ assistant_team_user }}"
+    password_lock: true
+    shell: /bin/bash
+
+# The user module returns the UID only when one is passed.
+- name: Read the runtime account
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ assistant_team_user }}"
+
+- name: Remember the runtime account's home and UID
+  ansible.builtin.set_fact:
+    assistant_team_home: "{{ ansible_facts.getent_passwd[assistant_team_user][4] }}"
+    assistant_team_uid: "{{ ansible_facts.getent_passwd[assistant_team_user][1] }}"
+
+- name: Install rootless Podman for the runtime account
+  ansible.builtin.include_role:
+    name: redhat.rhel_system_roles.podman
+  vars:
+    podman_run_as_user: "{{ assistant_team_user }}"
+
+# No module enables lingering.
+- name: Keep the runtime account's user manager running without a login
+  ansible.builtin.command:
+    argv: [loginctl, enable-linger, "{{ assistant_team_user }}"]
+    creates: "/var/lib/systemd/linger/{{ assistant_team_user }}"
+
+# The team's containers run with --memory, --cpus and --pids-limit, which a
+# rootless user manager can only enforce with these controllers delegated.
+- name: Create the drop-in directory of the runtime account's user manager
+  ansible.builtin.file:
+    path: "/etc/systemd/system/user@{{ assistant_team_uid }}.service.d"
+    state: directory
+    mode: "0755"
+
+- name: Delegate the cpu, memory and pids controllers to the runtime account
+  ansible.builtin.copy:
+    content: "[Service]\nDelegate=cpu memory pids\n"
+    dest: "/etc/systemd/system/user@{{ assistant_team_uid }}.service.d/assistant-containers.conf"
+    mode: "0644"
+  register: assistant_team_delegation
+
+- name: Start the runtime account's user manager (restart after a delegation change)
+  ansible.builtin.systemd_service:
+    name: "user@{{ assistant_team_uid }}.service"
+    state: "{{ 'restarted' if assistant_team_delegation.changed else 'started' }}"
+    daemon_reload: "{{ assistant_team_delegation.changed }}"
+
+# connector-team.py starts the Codex builder in this domain, so its nested
+# bubblewrap sandbox works inside the container.
+- name: Load the SELinux domain of the Codex sandbox
+  ansible.builtin.include_role:
+    name: redhat.rhel_system_roles.selinux
+  vars:
+    selinux_modules:
+      - path: "{{ assistant_team_app }}/selinux/ac_agents_codex.cil"
+        priority: 400
+
+# Layout of app/routing/install-paths.py under <home>/ac-agents, private to
+# the runtime account. Listed parent first: the file module would create
+# missing parents as root.
+- name: Create the installation directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0700"
+  loop:
+    - "{{ assistant_team_root }}"
+    - "{{ assistant_team_root }}/bin"
+    - "{{ assistant_team_root }}/conf"
+    - "{{ assistant_team_root }}/conf/templates"
+    - "{{ assistant_team_root }}/projects"
+    - "{{ assistant_team_root }}/project-archive"
+    - "{{ assistant_team_root }}/environment-logs"
+    - "{{ assistant_team_models }}"
+    - "{{ assistant_team_connector }}"
+    - "{{ assistant_team_connector }}/bin"
+    - "{{ assistant_team_connector }}/routing"
+    - "{{ assistant_team_connector }}/state"
+    - "{{ assistant_team_connector }}/profiles"
+    - "{{ assistant_team_connector }}/build"
+    - "{{ assistant_team_connector }}/dist"
+    - "{{ assistant_team_home }}/.config"
+    - "{{ assistant_team_home }}/.config/systemd"
+    - "{{ assistant_team_home }}/.config/systemd/user"

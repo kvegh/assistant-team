@@ -1,0 +1,42 @@
+# Assistant team: operator guide
+
+Installed by the assistant-team deployment. Root: `{{ assistant_team_root }}`
+(account `{{ assistant_team_user }}`). Work as that account:
+`sudo -iu {{ assistant_team_user }}`.
+
+## Logins
+
+Every login profile is a directory in `model-environments/` with its own
+CLI copy and a `login` command:
+
+    cd {{ assistant_team_models }}/<profile> && ./login
+
+Profiles: {{ assistant_team_profiles | map(attribute='name') | join(', ') }}.
+`team setup --list` shows which ones have saved credentials (no model call).
+claude-work and gemini-work log in to Vertex AI; their project, region and
+models come from the deployment (`.vertex.json`), so `./login` only asks to
+confirm them and starts the Google login.
+
+## Roles
+
+{% for role in assistant_team_roles %}
+- {{ role.name }}: {{ role.profile }}
+{% endfor %}
+
+A project's roles and accounts are in `projects/<name>/project.<name>.config`.
+
+## Projects
+
+    {{ assistant_team_root }}/bin/team create-project demo
+    # edit projects/demo/assistant-prompt.md: the goal under [Project]
+    {{ assistant_team_root }}/bin/team start demo
+    {{ assistant_team_root }}/bin/team status demo
+    {{ assistant_team_root }}/bin/team attach demo orchestrator   # Ctrl-B D detaches
+    {{ assistant_team_root }}/bin/team watch -f demo
+    {{ assistant_team_root }}/bin/team stop demo
+
+`team --help` lists every command. The summarizer and observer write
+operator-only reports to
+`projects/<name>/operator-reports/` (`SUMMARY.md`, `ASSESSMENT.log`).
+The prompt template for new projects:
+`conf/templates/assistant.prompt.md.template`.

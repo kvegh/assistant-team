@@ -1,0 +1,59 @@
+---
+# Functional test of the deployed assistant team, on the VM, without logins
+# or model calls. Last step of playbooks/aap-infra.yml; also the job template
+# "Assistant Team - Functional Test" (AAP inventory "Assistant Team").
+#   1. `team --help` answers with the project commands;
+#   2. `team setup --list` shows all eight login profiles installed (and,
+#      for information, which have saved credentials);
+#   3. validate_projects.py (application): two disposable projects with
+#      dummy harnesses are created, started (eight containers each),
+#      exchange broker messages, write the operator reports, are stopped and
+#      destroyed; existing projects and containers are left alone.
+# Fails on the first step that does not hold.
+#
+# Host variable: assistant_team_user (runtime account), from the AAP
+# inventory or the infra playbook.
+
+- name: Functional test of the assistant team
+  hosts: assistant_team
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Read the runtime account
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ assistant_team_user }}"
+
+    - name: Run the checks as the runtime account
+      become: true
+      become_user: "{{ assistant_team_user }}"
+      vars:
+        uid: "{{ ansible_facts.getent_passwd[assistant_team_user][1] }}"
+        root: "{{ ansible_facts.getent_passwd[assistant_team_user][4] }}/ac-agents"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ uid }}"
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ uid }}/bus"
+      block:
+        - name: The team command lists the project commands
+          ansible.builtin.command:
+            argv: ["{{ root }}/bin/team", --help]
+          register: test_help
+          changed_when: false
+          failed_when: test_help.rc != 0 or 'create-project NAME' not in test_help.stdout
+
+        - name: List the login profiles
+          ansible.builtin.command:
+            argv: ["{{ root }}/bin/team", setup, --list]
+          register: test_profiles
+          changed_when: false
+
+        - name: All eight login profiles are installed
+          ansible.builtin.assert:
+            that: test_profiles.stdout_lines | select('search', '[|] installed [|]') | list | length == 8
+            fail_msg: "{{ test_profiles.stdout_lines }}"
+            success_msg: "{{ test_profiles.stdout_lines }}"
+
+        - name: Two disposable projects run through their lifecycle (dummy harnesses, no model calls)
+          ansible.builtin.command:
+            argv: [python3, "{{ root }}/agent-connector/routing/validate_projects.py"]
+          changed_when: false

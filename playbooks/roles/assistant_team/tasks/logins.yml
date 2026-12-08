@@ -1,0 +1,55 @@
+---
+# Saved logins (best effort): every saved file that does not exist yet is
+# restored; existing files (a newer login) stay. Then each profile's login
+# file is checked and the missing ones are reported. Nothing here fails the
+# deployment: a missing login is done with ./login in the profile directory.
+
+- name: Restore the saved logins
+  when: assistant_team_logins | length > 0
+  block:
+    - name: Create the directories of the saved files
+      ansible.builtin.file:
+        path: "{{ assistant_team_models }}/{{ item.path | dirname }}"
+        state: directory
+        owner: "{{ assistant_team_user }}"
+        group: "{{ assistant_team_user }}"
+        mode: "0700"
+      loop: "{{ assistant_team_logins }}"
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Restore the saved files that are missing
+      ansible.builtin.copy:
+        content: "{{ item.content | b64decode }}"
+        dest: "{{ assistant_team_models }}/{{ item.path }}"
+        owner: "{{ assistant_team_user }}"
+        group: "{{ assistant_team_user }}"
+        mode: "0600"
+        force: false
+      loop: "{{ assistant_team_logins }}"
+      no_log: true  # credentials
+  rescue:
+    - name: Report the failed restore
+      ansible.builtin.debug:
+        msg: >-
+          Restoring the saved logins failed (details hidden: they carry credentials).
+          Log in with ./login in each profile directory.
+
+- name: Check which profiles have a login
+  ansible.builtin.stat:
+    path: "{{ assistant_team_models }}/{{ item.name }}/{{ item.login_file }}"
+  loop: "{{ assistant_team_profiles }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: assistant_team_login_state
+
+- name: Report the logins and the role of each profile
+  ansible.builtin.debug:
+    msg:
+      logged_in: "{{ assistant_team_login_state.results | selectattr('stat.exists') | map(attribute='item.name') | list }}"
+      missing_login: "{{ assistant_team_login_state.results | rejectattr('stat.exists') | map(attribute='item.name') | list }}"
+      roles: "{{ dict(assistant_team_roles | map(attribute='name') | zip(assistant_team_roles | map(attribute='profile'))) }}"
+      tbd: "{{ assistant_team_profiles | map(attribute='name') | difference(assistant_team_roles | map(attribute='profile')) }}"
+      note: >-
+        A saved login is not proof of model access. Missing: log in as {{ assistant_team_user }} with
+        {{ assistant_team_models }}/<profile>/login. tbd profiles have no role: installed, no container.

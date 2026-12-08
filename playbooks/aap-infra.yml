@@ -1,0 +1,173 @@
+---
+# Deploy the assistant team: the VM and everything on it (outside AAP).
+#
+# Run by the AutoDeploy use case deployer (infra node) as a nested
+# ansible-playbook in the deployer's execution environment, with localhost as
+# the only inventory and the shared VM role rhel_vm on ANSIBLE_ROLES_PATH:
+#
+#   ansible-playbook --inventory localhost, --vault-id cac@<password file> \
+#     -e usecase_target_aap=<AAP VM name> \
+#     -e usecase_secrets_dir=<absolute path of the -secrets checkout> \
+#     -e autodeploy_secrets_dir=<absolute path of the AutoDeploy private checkout> \
+#     playbooks/aap-infra.yml
+#
+# Configuration: aap-infra/*.yml of the -secrets checkout (plain: the VM, the
+# runtime account, the team roster, the Vertex settings) and its
+# env_variables.yml (inline vault values, vault ID cac: the saved logins, the
+# Vertex project). From the AutoDeploy private checkout (shared values, no
+# copies): the internal network and the automation account with its keys
+# (inventory file), the SSH key and the Red Hat organization and activation
+# key (vault).
+#
+# Steps:
+#   1. hypervisor: the VM from the RHEL 9.9 image with its DHCP reservation
+#      (role rhel_vm; an existing VM is left as it is);
+#   2. a VM created in this run: registration, root growth, update;
+#   3. the VM: the assistant team (role assistant_team), on every run;
+#   4. the VM: functional test (functional-test.yml).
+# Rerunnable: the install converges, an existing VM is not rebuilt (retire
+# it with the job template "Assistant Team - Retire VM" first).
+#
+# Needs in the execution environment: community.libvirt, community.general
+# (rhel_vm), redhat.rhel_system_roles (rhc, podman, selinux), an SSH client.
+
+- name: Load the configuration
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Require the checkouts from the deployer
+      ansible.builtin.assert:
+        that:
+          - usecase_secrets_dir is defined and usecase_secrets_dir is directory
+          - autodeploy_secrets_dir is defined and autodeploy_secrets_dir is directory
+        fail_msg: The deployer passes usecase_secrets_dir and autodeploy_secrets_dir.
+
+    - name: Load the infra configuration
+      ansible.builtin.include_vars:
+        dir: "{{ usecase_secrets_dir }}/aap-infra"
+        extensions: [yml]
+
+    - name: Load the use case secrets
+      ansible.builtin.include_vars:
+        file: "{{ usecase_secrets_dir }}/env_variables.yml"
+      no_log: true
+
+    # Same vault password (vault ID cac). Under one name, so none of its
+    # values mixes with this use case's variables.
+    - name: Load the AutoDeploy vault (SSH key, Red Hat activation key)
+      ansible.builtin.include_vars:
+        file: "{{ autodeploy_secrets_dir }}/{{ assistant_team_infra_autodeploy_vault }}"
+        name: autodeploy_vault
+      no_log: true
+
+    # include_vars reads its !unsafe values; only the values picked below
+    # are templated.
+    - name: Load the AutoDeploy inventory file
+      ansible.builtin.include_vars:
+        file: "{{ autodeploy_secrets_dir }}/{{ assistant_team_infra_autodeploy_inventory.file }}"
+        name: autodeploy_inventory_file
+
+    - name: Pick the shared values of the AutoDeploy inventory
+      ansible.builtin.set_fact:
+        assistant_team_net: "{{ shared.net_internal }}"
+        assistant_team_ssh_port: "{{ shared.host_ssh_internal_port }}"
+        assistant_team_automation_user: "{{ shared.host_automation_user }}"
+        assistant_team_automation_keys: "{{ shared.host_authorized_keys[shared.host_automation_user] }}"
+      vars:
+        shared: >-
+          {{ (autodeploy_inventory_file.controller_inventories
+              | selectattr('name', 'equalto', assistant_team_infra_autodeploy_inventory.name) | first).variables }}
+
+    # SSH needs the private key as a file; it lives only in this run's
+    # temporary directory and the last play removes it.
+    - name: Create a temporary file for the SSH private key
+      ansible.builtin.tempfile:
+        state: file
+        suffix: .key
+      register: assistant_team_ssh_key
+
+    - name: Write the SSH private key
+      ansible.builtin.copy:
+        content: "{{ autodeploy_vault.vaulted_controller_credentials_hypervisor_ssh_key_data }}"
+        dest: "{{ assistant_team_ssh_key.path }}"
+        mode: "0600"
+      no_log: true
+
+    # The deployer's job runs on an AAP VM of the same internal network: the
+    # hypervisor and the VM are reached directly. The VM gets the same
+    # automation account and key as the hypervisor (rhel_vm).
+    - name: Add the hypervisor
+      ansible.builtin.add_host:
+        name: hypervisor
+        ansible_host: "{{ assistant_team_net.address }}"
+        ansible_port: "{{ assistant_team_ssh_port }}"
+        ansible_user: "{{ assistant_team_automation_user }}"
+        ansible_ssh_private_key_file: "{{ assistant_team_ssh_key.path }}"
+        ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+
+    - name: Add the VM
+      ansible.builtin.add_host:
+        name: "{{ assistant_team_infra_vm.name }}"
+        groups: assistant_team
+        ansible_host: "{{ assistant_team_infra_vm.ip }}"
+        ansible_user: "{{ assistant_team_automation_user }}"
+        ansible_ssh_private_key_file: "{{ assistant_team_ssh_key.path }}"
+        ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+        assistant_team_user: "{{ assistant_team_infra_user }}"
+
+- name: Create the VM on the hypervisor
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Create the VM if it is not defined
+      ansible.builtin.include_role:
+        name: rhel_vm
+      vars:
+        rhel_vm_list: "{{ [hostvars['localhost'].assistant_team_infra_vm] }}"
+        rhel_vm_user: "{{ hostvars['localhost'].assistant_team_automation_user }}"
+        rhel_vm_user_keys: "{{ hostvars['localhost'].assistant_team_automation_keys }}"
+        rhel_vm_domain: "{{ hostvars['localhost'].assistant_team_net.domain }}"
+        rhel_vm_network: "{{ hostvars['localhost'].assistant_team_infra_network }}"
+        rhel_vm_dir: "{{ hostvars['localhost'].assistant_team_infra_vm_dir }}"
+
+# Only a VM created above is in the group: registration, root growth, update
+# and a reboot run once, at creation.
+- name: Set up the new VM
+  hosts: rhel_vm_created
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Register, grow and update the new VM
+      ansible.builtin.include_role:
+        name: rhel_vm
+        tasks_from: setup
+      vars:
+        rhel_vm_rhsm_org: "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_org_id }}"
+        rhel_vm_rhsm_activation_key: "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_activation_key }}"
+
+- name: Install the assistant team
+  hosts: assistant_team
+  become: true
+  vars:
+    infra: "{{ hostvars['localhost'] }}"
+  roles:
+    - role: assistant_team
+      assistant_team_roles: "{{ infra.assistant_team_infra_roles }}"
+      assistant_team_vertex: "{{ infra.assistant_team_infra_vertex }}"
+      assistant_team_gcloud: "{{ infra.assistant_team_infra_gcloud }}"
+      assistant_team_logins: "{{ infra.vaulted_assistant_team_logins | default('[]') | string | from_yaml }}"
+
+- name: Run the functional test
+  ansible.builtin.import_playbook: functional-test.yml
+
+- name: Clean up
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Remove the SSH private key file
+      ansible.builtin.file:
+        path: "{{ assistant_team_ssh_key.path }}"
+        state: absent

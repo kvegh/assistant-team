@@ -1,0 +1,25 @@
+---
+# Install the assistant team on a RHEL 9 VM (become: true): rootless Podman
+# host, one image per harness, the Agents Connector broker and the team
+# application, the eight login profiles, the saved logins.
+
+# Absolute now: included roles (selinux) evaluate their variables in their own
+# role_path.
+- name: Locate the application files of this repository
+  ansible.builtin.set_fact:
+    assistant_team_app: "{{ role_path | dirname | dirname | dirname }}/app"
+
+- name: Prepare the container host
+  ansible.builtin.import_tasks: host.yml
+
+- name: Build the harness images
+  ansible.builtin.import_tasks: images.yml
+
+- name: Install the broker and the team application
+  ansible.builtin.import_tasks: connector.yml
+
+- name: Install the login profiles
+  ansible.builtin.import_tasks: profiles.yml
+
+- name: Restore the saved logins
+  ansible.builtin.import_tasks: logins.yml

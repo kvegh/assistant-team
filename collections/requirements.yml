@@ -1,4 +1,15 @@
 ---
+# Collections of the job templates (installed by the AAP project sync) and of
+# playbooks/aap-infra.yml (installed by the AutoDeploy deployer's infra node
+# from the target AAP's hub; the base hub has these versions).
 collections:
+  # Certified: rhc (rhel_vm), podman, podman_image, selinux.
   - name: redhat.rhel_system_roles
-    version: "1.120.5"
+    version: 1.120.5
+  # Community, no certified equivalent: VM creation and lifecycle (rhel_vm,
+  # shutdown.yml, retire.yml), filesystem growth (rhel_vm). Same pins as
+  # AutoDeploy.
+  - name: community.libvirt
+    version: 2.4.0
+  - name: community.general
+    version: 13.5.0

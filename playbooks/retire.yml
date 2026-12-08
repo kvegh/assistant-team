@@ -1,0 +1,36 @@
+---
+# Retire the assistant team VM (job template "Assistant Team - Retire VM"):
+# power it off, remove its definition and its disk <vm_dir>/<name>.qcow2.
+# Keeps the base image and the DHCP reservation (the next deploy reuses it).
+# The deployer's infra node creates the VM again.
+#
+# Host variables of the hypervisor (AAP inventory "Assistant Team"):
+# assistant_team_vm (VM name), assistant_team_vm_dir (directory of the disk).
+
+- name: Retire the VM
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  tasks:
+    - name: List the defined VMs
+      community.libvirt.virt:
+        command: list_vms
+      register: retire_vms
+
+    - name: Power the VM off and remove its definition
+      when: assistant_team_vm in retire_vms.list_vms
+      block:
+        - name: Power the VM off
+          community.libvirt.virt:
+            name: "{{ assistant_team_vm }}"
+            state: destroyed
+
+        - name: Remove the VM definition
+          community.libvirt.virt:
+            name: "{{ assistant_team_vm }}"
+            command: undefine
+
+    - name: Remove the VM disk
+      ansible.builtin.file:
+        path: "{{ assistant_team_vm_dir }}/{{ assistant_team_vm }}.qcow2"
+        state: absent

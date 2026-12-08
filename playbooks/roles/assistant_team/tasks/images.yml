@@ -1,0 +1,57 @@
+---
+# One image per harness in the runtime account's image store, named and
+# tagged as connector-team.py starts it. An existing image is kept.
+
+- name: Copy the Containerfiles
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ assistant_team_connector }}/build/{{ item }}"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+  loop: [Containerfile.node, Containerfile.vibe]
+
+# podman_image of the certified collection (the module its podman role uses);
+# builds only when the tag is missing.
+- name: Build the harness images
+  become: true
+  become_user: "{{ assistant_team_user }}"
+  environment: "{{ assistant_team_user_env }}"
+  redhat.rhel_system_roles.podman_image:
+    name: "localhost/assistant-connector-{{ item.flavour }}"
+    tag: "{{ assistant_team_versions[item.flavour] }}"
+    state: build
+    path: "{{ assistant_team_connector }}/build"
+    build:
+      file: "{{ assistant_team_connector }}/build/{{ item.containerfile }}"
+      extra_args: >-
+        --build-arg BASE_IMAGE={{ item.base }}
+        --build-arg PACKAGE={{ item.package }}
+        --build-arg PACKAGE_VERSION={{ assistant_team_versions[item.flavour] }}
+  loop: "{{ assistant_team_images }}"
+  loop_control:
+    label: "{{ item.flavour }}"
+  async: 1800
+  poll: 20
+
+- name: Check the CLI version in each image (no network, no credentials)
+  become: true
+  become_user: "{{ assistant_team_user }}"
+  environment: "{{ assistant_team_user_env }}"
+  ansible.builtin.command:
+    argv:
+      - podman
+      - run
+      - --rm
+      - --network=none
+      - "localhost/assistant-connector-{{ item.flavour }}:{{ assistant_team_versions[item.flavour] }}"
+      - "{{ item.command }}"
+      - --version
+  loop: "{{ assistant_team_images }}"
+  loop_control:
+    label: "{{ item.flavour }}"
+  register: assistant_team_image_version
+  changed_when: false
+  failed_when: >-
+    assistant_team_image_version.rc != 0
+    or assistant_team_versions[item.flavour] not in assistant_team_image_version.stdout

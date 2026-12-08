@@ -1,5 +1,0 @@
----
-# Public implementation dependency; credentials and environment data stay in Vault.
-linux_recovery_release_repository: https://github.com/kvegh/aap_autodeploy_configascode.git
-linux_recovery_release_revision: 'a03507614a4e8812bd0d39031bb1a974b7bd78ac'
-linux_recovery_release_operation: release_guest

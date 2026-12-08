@@ -1,0 +1,33 @@
+---
+# Shut the assistant team VM down (job template "Assistant Team - Shutdown
+# VM"). Keeps the VM and its disk; start it again with virsh start or a
+# deployer infra run (autostart starts it with the hypervisor).
+#
+# Host variables of the hypervisor (AAP inventory "Assistant Team"):
+# assistant_team_vm (VM name).
+
+- name: Shut the VM down
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  tasks:
+    - name: List the defined VMs
+      community.libvirt.virt:
+        command: list_vms
+      register: shutdown_vms
+
+    - name: Ask the VM to shut down
+      community.libvirt.virt:
+        name: "{{ assistant_team_vm }}"
+        state: shutdown
+      when: assistant_team_vm in shutdown_vms.list_vms
+
+    - name: Wait until the VM is off
+      community.libvirt.virt:
+        name: "{{ assistant_team_vm }}"
+        command: status
+      register: shutdown_status
+      until: shutdown_status.status == 'shutdown'
+      retries: 30
+      delay: 10
+      when: assistant_team_vm in shutdown_vms.list_vms

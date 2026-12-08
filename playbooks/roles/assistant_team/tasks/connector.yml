@@ -1,0 +1,188 @@
+---
+# The upstream Agents Connector broker and the team application (app/), the
+# roster, the editable prompt template and the systemd user units that run a
+# project. Nothing is started: projects are created and started with `team`.
+
+- name: Download the Agents Connector release
+  ansible.builtin.get_url:
+    url: "{{ assistant_team_downloads.connector.url }}"
+    checksum: "{{ assistant_team_downloads.connector.checksum }}"
+    dest: "{{ assistant_team_connector }}/dist/agents-connector.tar.xz"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+
+- name: Unpack the Agents Connector release
+  ansible.builtin.unarchive:
+    src: "{{ assistant_team_connector }}/dist/agents-connector.tar.xz"
+    dest: "{{ assistant_team_connector }}/dist"
+    remote_src: true
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+
+- name: Install the broker binary
+  ansible.builtin.copy:
+    src: "{{ assistant_team_connector }}/dist/agents-connector-x86_64-unknown-linux-gnu/agents-connector"
+    dest: "{{ assistant_team_connector }}/bin/agents-connector"
+    remote_src: true
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0755"
+
+# bin/ is mounted read-only into every container (/opt/connector/bin): the
+# container-side hooks.
+- name: Install the container-side application files
+  ansible.builtin.copy:
+    src: "{{ assistant_team_app }}/bin/{{ item.file }}"
+    dest: "{{ assistant_team_connector }}/bin/{{ item.file }}"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "{{ item.mode }}"
+    setype: container_file_t
+    selevel: s0
+  loop:
+    - {file: mcp-results.py, mode: "0700"}
+    - {file: antigravity-hook.py, mode: "0700"}
+    - {file: mistral-hook.py, mode: "0700"}
+    - {file: native-sessions.py, mode: "0600"}
+
+# routing/ holds the host side; connector-team.py loads mistral-hook.py and
+# native-sessions.py from its own directory as well.
+- name: Install the host-side application files
+  ansible.builtin.copy:
+    src: "{{ assistant_team_app }}/{{ item.dir | default('routing') }}/{{ item.file }}"
+    dest: "{{ assistant_team_connector }}/routing/{{ item.file }}"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "{{ item.mode | default('0600') }}"
+  loop:
+    - {file: connector-team.py, mode: "0700"}
+    - {file: project-team.py, mode: "0700"}
+    - {file: validate_projects.py, mode: "0700"}
+    - {file: environment-config.py}
+    - {file: environment-diagnostics.py}
+    - {file: install-paths.py}
+    - {file: project-names.py}
+    - {file: passive-readers.py}
+    - {file: passive-reader-hook.py}
+    - {file: project-rename.py}
+    - {file: unarchive-project.py}
+    - {file: project-identity.py}
+    - {file: mistral-hook.py, dir: bin, mode: "0700"}
+    - {file: native-sessions.py, dir: bin}
+
+# The broker runs "tmux" for its wake notices; connector-team.py answers
+# under that name. `team` is the operator command.
+- name: Link the tmux adapter and the team command
+  ansible.builtin.file:
+    src: "{{ assistant_team_connector }}/routing/connector-team.py"
+    dest: "{{ item }}"
+    state: link
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+  loop:
+    - "{{ assistant_team_connector }}/routing/tmux"
+    - "{{ assistant_team_root }}/bin/team"
+
+# `team version` prints build-info.json.
+- name: Write the version and build information
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ assistant_team_connector }}/{{ item.file }}"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+  loop:
+    - file: VERSION
+      content: "{{ lookup('ansible.builtin.file', assistant_team_app | dirname ~ '/VERSION') }}\n"
+    - file: build-info.json
+      content: "{{ {'version': lookup('ansible.builtin.file', assistant_team_app | dirname ~ '/VERSION'), 'commit': assistant_team_commit} | to_nice_json }}\n"
+  loop_control:
+    label: "{{ item.file }}"
+  vars:
+    assistant_team_commit: >-
+      {{ lookup('ansible.builtin.pipe', 'git -C ' ~ (assistant_team_app | dirname | quote) ~ ' rev-parse HEAD', errors='ignore')
+         | default('unknown', true) }}
+
+# The roster: one profile directory per role. `team create-project` copies
+# profile.json into the project; the project's assignment
+# (project.<name>.config) then decides the account per role.
+- name: Create the role directories
+  ansible.builtin.file:
+    path: "{{ assistant_team_connector }}/profiles/{{ item.0.name }}/{{ item.1 }}"
+    state: directory
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0700"
+  loop: "{{ assistant_team_roles | product(['', 'home', 'workspace', 'ipc', 'reports']) | list }}"
+  loop_control:
+    label: "{{ item.0.name }}/{{ item.1 }}"
+
+- name: Write the role definitions
+  ansible.builtin.copy:
+    content: >-
+      {{ {'name': item.name, 'flavour': item.profile.split('-') | first, 'visible': item.visible,
+          'auth_directory': item.profile} | to_nice_json }}
+    dest: "{{ assistant_team_connector }}/profiles/{{ item.name }}/profile.json"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+  loop: "{{ assistant_team_roles }}"
+  loop_control:
+    label: "{{ item.name }}: {{ item.profile }}"
+
+# All eight profiles enabled: every one is installed and can log in. Seeded
+# once; `team setup` changes it afterwards.
+- name: Seed the profile selection
+  ansible.builtin.copy:
+    content: >-
+      {{ {'version': 1, 'profiles': dict(assistant_team_profiles | map(attribute='name')
+          | zip_longest([], fillvalue={'enabled': true}))} | to_nice_json }}
+    dest: "{{ assistant_team_root }}/conf/environment.conf"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+    force: false
+
+# One [Role: ...] section per role with the starter prompt of app/prompts/.
+# Seeded once: the operator edits it; new projects copy it.
+- name: Seed the editable prompt template
+  ansible.builtin.copy:
+    content: |
+      # Edit the body under each [Role: Name] section; # lines are comments.
+      # Examples below are inactive. Write instructions below them or remove '# Example:'.
+      # Working containers receive only their own active section.
+
+      {% for role in assistant_team_roles %}
+      [Role: {{ role.name | replace('-', ' ') | title }}]
+
+      {{ lookup('ansible.builtin.file', assistant_team_app ~ '/prompts/' ~ role.name ~ '.md') }}
+
+      {% endfor %}
+    dest: "{{ assistant_team_root }}/conf/templates/assistant.prompt.md.template"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+    force: false
+
+- name: Install the project units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ assistant_team_home }}/.config/systemd/user/{{ item }}"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+  loop:
+    - assistant-connector@.target
+    - assistant-connector-broker@.service
+    - assistant-connector-gateway@.service
+    - assistant-connector-containers@.service
+  notify: Reload the runtime account's units
+
+- name: Write the operator guide
+  ansible.builtin.template:
+    src: README.md.j2
+    dest: "{{ assistant_team_root }}/README.md"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"

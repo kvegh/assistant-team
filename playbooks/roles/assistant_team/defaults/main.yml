@@ -1,0 +1,35 @@
+---
+# Configuration of the assistant team installation. The deployment passes the
+# values of the private configuration (playbooks/aap-infra.yml); the defaults
+# here are generic.
+
+# Unprivileged account that owns the installation (<home>/ac-agents) and runs
+# the rootless containers.
+assistant_team_user: ac-agents
+
+# Team roster: the application's eight roles, each with the login profile it
+# uses. Required, no default (the composition is configuration). Example:
+#   - {name: orchestrator, profile: claude-work, visible: true}
+# Rendered into agent-connector/profiles/<role>/profile.json, which the team
+# command copies into every new project. Profiles no role uses are installed
+# and can log in, but get no container ("tbd").
+# assistant_team_roles: []
+
+# Vertex AI settings of the work profiles claude-work and gemini-work, written
+# to their .vertex.json (the values the interactive login would ask for).
+# Required, no default:
+#   project: <Google project ID>
+#   region: <Vertex location, for example global>
+#   claude_model: <Claude model ID>
+#   claude_small_model: <Claude model ID for background work>
+#   gemini_model: <Gemini model ID>
+# assistant_team_vertex: {}
+
+# Saved logins: list of {path: <profile>/<file>, content: <base64>} with paths
+# under model-environments/. Restored only where the file does not exist yet;
+# missing ones are reported, never fatal. Empty: nothing to restore.
+assistant_team_logins: []
+
+# Google Cloud CLI in claude-work and gemini-work: the Vertex login (Google
+# application default credentials) needs it.
+assistant_team_gcloud: true

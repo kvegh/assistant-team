@@ -1,0 +1,300 @@
+---
+# The eight login profiles under model-environments/<profile>/: a host copy of
+# the CLI (.install/), the application's login helpers, the commands <cli>
+# and login, the Vertex settings of the work profiles and the Google Cloud
+# CLI. Steps that produce a file are skipped when it exists.
+
+- name: Create the profile directories
+  ansible.builtin.file:
+    path: "{{ assistant_team_models }}/{{ item.0.name }}/{{ item.1 }}"
+    state: directory
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0700"
+  loop: "{{ assistant_team_profiles | product([''] + assistant_team_profile_dirs) | list }}"
+  loop_control:
+    label: "{{ item.0.name }}/{{ item.1 }}"
+
+- name: Create the directories of the saved logins
+  ansible.builtin.file:
+    path: "{{ assistant_team_models }}/{{ item.name }}/{{ item.login_file | dirname }}"
+    state: directory
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0700"
+  loop: "{{ assistant_team_profiles }}"
+  loop_control:
+    label: "{{ item.name }}/{{ item.login_file | dirname }}"
+
+# Gap: no module copies files out of an image; the pipe keeps ownership and
+# SELinux labels of the runtime account's home (a bind mount would relabel).
+- name: Copy the CLIs out of the harness images
+  become: true
+  become_user: "{{ assistant_team_user }}"
+  environment: "{{ assistant_team_user_env }}"
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      podman run --rm --network=none
+      localhost/assistant-connector-{{ item.export.image }}:{{ assistant_team_versions[item.export.image] }}
+      tar -C /usr/local -cf - {{ item.export.paths | map('quote') | join(' ') }}
+      | tar -C {{ (assistant_team_models ~ '/' ~ item.name ~ '/.install') | quote }} -xf -
+    executable: /bin/bash
+    creates: "{{ assistant_team_models }}/{{ item.name }}/.install/{{ item.entrypoint }}"
+  loop: "{{ assistant_team_profiles | selectattr('export', 'defined') }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# The portable Python replaces the image's interpreter and standard library
+# and keeps Vibe's site-packages.
+- name: Download the portable Python for Vibe
+  ansible.builtin.get_url:
+    url: "{{ assistant_team_downloads.python.url }}"
+    checksum: "{{ assistant_team_downloads.python.checksum }}"
+    dest: "{{ assistant_team_connector }}/dist/python.tar.gz"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+
+- name: Overlay the portable Python
+  ansible.builtin.unarchive:
+    src: "{{ assistant_team_connector }}/dist/python.tar.gz"
+    dest: "{{ assistant_team_models }}/{{ item.name }}/.install"
+    remote_src: true
+    extra_opts: [--strip-components=1]
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    creates: "{{ assistant_team_models }}/{{ item.name }}/.install/.portable-python-version"
+  loop: "{{ assistant_team_profiles | selectattr('python', 'defined') }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Mark the portable Python
+  ansible.builtin.copy:
+    content: "{{ assistant_team_downloads.python.version }}\n"
+    dest: "{{ assistant_team_models }}/{{ item.name }}/.install/.portable-python-version"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+  loop: "{{ assistant_team_profiles | selectattr('python', 'defined') }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# Same CLI in a second account context: hard links, no second copy.
+- name: Share the CLI of another profile
+  ansible.builtin.command:
+    argv:
+      - cp
+      - -al
+      - "{{ assistant_team_models }}/{{ item.copy_from }}/.install/."
+      - "{{ assistant_team_models }}/{{ item.name }}/.install/"
+    creates: "{{ assistant_team_models }}/{{ item.name }}/.install/{{ item.entrypoint }}"
+  become: true
+  become_user: "{{ assistant_team_user }}"
+  loop: "{{ assistant_team_profiles | selectattr('copy_from', 'defined') }}"
+  loop_control:
+    label: "{{ item.name }} from {{ item.copy_from }}"
+
+- name: Create the bin directory of the profiles that share Node
+  ansible.builtin.file:
+    path: "{{ assistant_team_models }}/{{ item.name }}/.install/bin"
+    state: directory
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0700"
+  loop: "{{ assistant_team_profiles | selectattr('node_from', 'defined') }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Share Node with the profiles that need it
+  ansible.builtin.file:
+    src: "{{ assistant_team_models }}/{{ item.node_from }}/.install/bin/node"
+    dest: "{{ assistant_team_models }}/{{ item.name }}/.install/bin/node"
+    state: hard
+    mode: "0755"  # same inode: the mode of the exported node binary
+  loop: "{{ assistant_team_profiles | selectattr('node_from', 'defined') }}"
+  loop_control:
+    label: "{{ item.name }} from {{ item.node_from }}"
+
+- name: Download the Antigravity CLI
+  ansible.builtin.get_url:
+    url: "{{ assistant_team_downloads.antigravity.url }}"
+    checksum: "{{ assistant_team_downloads.antigravity.checksum }}"
+    dest: "{{ assistant_team_connector }}/dist/antigravity.tar.gz"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+
+- name: Create the Antigravity directory
+  ansible.builtin.file:
+    path: "{{ assistant_team_models }}/{{ item.name }}/.install/{{ item.entrypoint | dirname }}"
+    state: directory
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0700"
+  loop: "{{ assistant_team_profiles | selectattr('antigravity', 'defined') }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Unpack the Antigravity CLI
+  ansible.builtin.unarchive:
+    src: "{{ assistant_team_connector }}/dist/antigravity.tar.gz"
+    dest: "{{ assistant_team_models }}/{{ item.name }}/.install/{{ item.entrypoint | dirname }}"
+    remote_src: true
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    creates: "{{ assistant_team_models }}/{{ item.name }}/.install/{{ item.entrypoint }}"
+  loop: "{{ assistant_team_profiles | selectattr('antigravity', 'defined') }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# The Vertex login runs `gcloud auth application-default login` from the
+# profile's .install/ (vertex-runtime.py).
+- name: Install the Google Cloud CLI for the Vertex profiles
+  when: assistant_team_gcloud | bool
+  block:
+    - name: Download the Google Cloud CLI
+      ansible.builtin.get_url:
+        url: "{{ assistant_team_downloads.gcloud.url }}"
+        checksum: "{{ assistant_team_downloads.gcloud.checksum }}"
+        dest: "{{ assistant_team_connector }}/dist/google-cloud-cli.tar.gz"
+        owner: "{{ assistant_team_user }}"
+        group: "{{ assistant_team_user }}"
+        mode: "0600"
+
+    - name: Unpack the Google Cloud CLI into the first Vertex profile
+      ansible.builtin.unarchive:
+        src: "{{ assistant_team_connector }}/dist/google-cloud-cli.tar.gz"
+        dest: "{{ assistant_team_models }}/{{ assistant_team_vertex_profiles | first }}/.install"
+        remote_src: true
+        owner: "{{ assistant_team_user }}"
+        group: "{{ assistant_team_user }}"
+        creates: "{{ assistant_team_models }}/{{ assistant_team_vertex_profiles | first }}/.install/google-cloud-sdk/bin/gcloud"
+
+    - name: Share the Google Cloud CLI with the other Vertex profiles
+      ansible.builtin.command:
+        argv:
+          - cp
+          - -al
+          - "{{ assistant_team_models }}/{{ assistant_team_vertex_profiles | first }}/.install/google-cloud-sdk"
+          - "{{ assistant_team_models }}/{{ item }}/.install/google-cloud-sdk"
+        creates: "{{ assistant_team_models }}/{{ item }}/.install/google-cloud-sdk/bin/gcloud"
+      become: true
+      become_user: "{{ assistant_team_user }}"
+      loop: "{{ assistant_team_vertex_profiles[1:] }}"
+
+# The application's login helpers in every profile (native-cli.py reads its
+# siblings by these names).
+- name: Install the login helpers
+  ansible.builtin.copy:
+    src: "{{ assistant_team_app }}/{{ item.1.src }}"
+    dest: "{{ assistant_team_models }}/{{ item.0.name }}/{{ item.1.dest }}"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "{{ item.1.mode }}"
+  loop: >-
+    {{ assistant_team_profiles | product([
+         {'src': 'profile/native-cli.py', 'dest': '.native-cli.py', 'mode': '0700'},
+         {'src': 'profile/login-result.py', 'dest': '.login-result.py', 'mode': '0600'},
+         {'src': 'routing/install-paths.py', 'dest': '.install-paths.py', 'mode': '0600'}]) | list }}
+  loop_control:
+    label: "{{ item.0.name }}/{{ item.1.dest }}"
+
+- name: Install the Vertex helper in the Vertex profiles
+  ansible.builtin.copy:
+    src: "{{ assistant_team_app }}/profile/vertex-runtime.py"
+    dest: "{{ assistant_team_models }}/{{ item }}/.vertex-runtime.py"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0700"
+  loop: "{{ assistant_team_vertex_profiles }}"
+
+- name: Describe each profile's CLI for native-cli.py
+  ansible.builtin.copy:
+    content: >-
+      {{ item | dict2items | selectattr('key', 'in', ['flavour', 'provider', 'version', 'package', 'entrypoint'])
+         | items2dict | combine({'directory': item.name}) | to_nice_json }}
+    dest: "{{ assistant_team_models }}/{{ item.name }}/.native-install.json"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+  loop: "{{ assistant_team_profiles }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Link the CLI and login commands
+  ansible.builtin.file:
+    src: .native-cli.py
+    dest: "{{ assistant_team_models }}/{{ item.0.name }}/{{ item.1 }}"
+    state: link
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+  loop: "{{ assistant_team_profiles | subelements('commands') + assistant_team_profiles | product(['login']) | list }}"
+  loop_control:
+    label: "{{ item.0.name }}/{{ item.1 }}"
+
+# The values the interactive Vertex login would ask for, from the
+# configuration; vertex-runtime.py validates them on use.
+- name: Write the Vertex settings of claude-work
+  ansible.builtin.copy:
+    content: >-
+      {{ {'CLAUDE_CODE_USE_VERTEX': '1',
+          'CLOUD_ML_REGION': assistant_team_vertex.region,
+          'ANTHROPIC_VERTEX_PROJECT_ID': assistant_team_vertex.project,
+          'ANTHROPIC_MODEL': assistant_team_vertex.claude_model,
+          'ANTHROPIC_DEFAULT_OPUS_MODEL': assistant_team_vertex.claude_model,
+          'ANTHROPIC_DEFAULT_SONNET_MODEL': assistant_team_vertex.claude_model,
+          'ANTHROPIC_DEFAULT_HAIKU_MODEL': assistant_team_vertex.claude_small_model} | to_nice_json(indent=2) }}
+    dest: "{{ assistant_team_models }}/claude-work/.vertex.json"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+
+- name: Write the Vertex settings of gemini-work
+  ansible.builtin.copy:
+    content: >-
+      {{ {'GOOGLE_GENAI_USE_VERTEXAI': 'true',
+          'GOOGLE_CLOUD_PROJECT': assistant_team_vertex.project,
+          'GOOGLE_CLOUD_LOCATION': assistant_team_vertex.region,
+          'GEMINI_MODEL': assistant_team_vertex.gemini_model} | to_nice_json(indent=2) }}
+    dest: "{{ assistant_team_models }}/gemini-work/.vertex.json"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+
+# Seeded once: the CLIs add their own settings to these files later.
+- name: Select Vertex AI in the Gemini settings of gemini-work
+  ansible.builtin.copy:
+    content: "{{ {'security': {'auth': {'selectedType': 'vertex-ai', 'enforcedType': 'vertex-ai'}}} | to_nice_json(indent=2) }}\n"
+    dest: "{{ assistant_team_models }}/gemini-work/.gemini/settings.json"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+    force: false
+
+- name: Keep the Codex credentials in a file and skip the update check
+  ansible.builtin.copy:
+    content: "cli_auth_credentials_store = \"file\"\ncheck_for_update_on_startup = false\n"
+    dest: "{{ assistant_team_models }}/{{ item.name }}/.codex/config.toml"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+    force: false
+  loop: "{{ assistant_team_profiles | selectattr('flavour', 'equalto', 'codex') }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Check the CLI version of each profile (no login, no model call)
+  become: true
+  become_user: "{{ assistant_team_user }}"
+  ansible.builtin.command:
+    argv: ["{{ assistant_team_models }}/{{ item.name }}/{{ item.commands | first }}", --version]
+    chdir: "{{ assistant_team_models }}/{{ item.name }}"
+  loop: "{{ assistant_team_profiles }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: assistant_team_profile_version
+  changed_when: false
+  failed_when: >-
+    assistant_team_profile_version.rc != 0
+    or item.version not in assistant_team_profile_version.stdout ~ assistant_team_profile_version.stderr

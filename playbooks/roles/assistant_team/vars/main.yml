@@ -1,0 +1,152 @@
+---
+# Code constants of the installation, not configuration: they must match the
+# application in app/ (connector-team.py VERSIONS and its Antigravity pin,
+# environment-config.py PROFILES, native-cli.py, install-paths.py).
+
+# Installation layout, fixed by app/routing/install-paths.py. The home comes
+# from the account (tasks/host.yml).
+assistant_team_root: "{{ assistant_team_home }}/ac-agents"
+assistant_team_connector: "{{ assistant_team_root }}/agent-connector"
+assistant_team_models: "{{ assistant_team_root }}/model-environments"
+
+# Environment of the tasks that run as the runtime account and talk to its
+# user manager (podman, systemctl --user).
+assistant_team_user_env:
+  XDG_RUNTIME_DIR: "/run/user/{{ assistant_team_uid }}"
+  DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ assistant_team_uid }}/bus"
+
+# CLI versions; the image tags must equal VERSIONS in connector-team.py.
+assistant_team_versions:
+  claude: "2.1.292"
+  codex: "0.160.1"
+  gemini: "0.63.0"
+  mistral: "2.26.0"
+  antigravity: "1.3.1"
+
+# One image per harness, localhost/assistant-connector-<flavour>:<version>
+# (the name connector-team.py starts). Antigravity runs in the Gemini image.
+assistant_team_images:
+  - flavour: claude
+    command: claude
+    package: "@anthropic-ai/claude-code"
+    containerfile: Containerfile.node
+    base: docker.io/library/node:22-bookworm-slim@sha256:c3de60bf2f9dd0ac6370e6117950ff62d6e339527e7472301c9c78a017978392
+  - flavour: codex
+    command: codex
+    package: "@openai/codex"
+    containerfile: Containerfile.node
+    base: docker.io/library/node:22-bookworm-slim@sha256:c3de60bf2f9dd0ac6370e6117950ff62d6e339527e7472301c9c78a017978392
+  - flavour: gemini
+    command: gemini
+    package: "@google/gemini-cli"
+    containerfile: Containerfile.node
+    base: docker.io/library/node:22-bookworm-slim@sha256:c3de60bf2f9dd0ac6370e6117950ff62d6e339527e7472301c9c78a017978392
+  - flavour: mistral
+    command: vibe
+    package: mistral-vibe
+    containerfile: Containerfile.vibe
+    base: docker.io/library/python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258
+
+# The eight login profiles (environment-config.py PROFILES), in install
+# order. Each gets a host copy of its CLI under .install/ plus the
+# application's login helpers (app/profile/), so ./login runs the native
+# login flow scoped to that directory. The keys flavour, provider, version,
+# package and entrypoint become .native-install.json, which native-cli.py
+# reads. How the CLI gets there:
+#   export     copy these paths of /usr/local out of the harness image
+#   copy_from  hard-link the .install/ of an earlier profile (same CLI)
+#   node_from  hard-link bin/node of an earlier profile
+#   python     overlay the portable Python (Debian's does not run on RHEL)
+#   antigravity  download the Antigravity CLI
+# login_file: the saved credential of the profile (restore report).
+assistant_team_profiles:
+  - name: claude-work
+    flavour: claude
+    provider: vertex
+    version: "{{ assistant_team_versions.claude }}"
+    package: "@anthropic-ai/claude-code"
+    entrypoint: lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe
+    commands: [claude]
+    export: {image: claude, paths: [lib/node_modules/@anthropic-ai/claude-code]}
+    login_file: .config/gcloud/application_default_credentials.json
+  - name: claude-priv
+    flavour: claude
+    version: "{{ assistant_team_versions.claude }}"
+    package: "@anthropic-ai/claude-code"
+    entrypoint: lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe
+    commands: [claude]
+    copy_from: claude-work
+    login_file: .claude/.credentials.json
+  - name: codex-priv
+    flavour: codex
+    version: "{{ assistant_team_versions.codex }}"
+    package: "@openai/codex"
+    entrypoint: lib/node_modules/@openai/codex/bin/codex.js
+    commands: [codex]
+    export: {image: codex, paths: [lib/node_modules/@openai/codex, bin/node]}
+    login_file: .codex/auth.json
+  - name: codex-work
+    flavour: codex
+    version: "{{ assistant_team_versions.codex }}"
+    package: "@openai/codex"
+    entrypoint: lib/node_modules/@openai/codex/bin/codex.js
+    commands: [codex]
+    copy_from: codex-priv
+    login_file: .codex/auth.json
+  - name: gemini-work
+    flavour: gemini
+    provider: vertex
+    version: "{{ assistant_team_versions.gemini }}"
+    package: "@google/gemini-cli"
+    entrypoint: lib/node_modules/@google/gemini-cli/bundle/gemini.js
+    commands: [gemini]
+    export: {image: gemini, paths: [lib/node_modules/@google/gemini-cli]}
+    node_from: codex-priv
+    login_file: .config/gcloud/application_default_credentials.json
+  - name: gemini-priv
+    flavour: gemini
+    provider: antigravity
+    version: "{{ assistant_team_versions.antigravity }}"
+    entrypoint: "antigravity/{{ assistant_team_versions.antigravity }}/antigravity"
+    commands: [agy, gemini]
+    antigravity: true
+    login_file: .gemini/antigravity-cli/antigravity-oauth-token
+  - name: mistral-priv
+    flavour: vibe
+    version: "{{ assistant_team_versions.mistral }}"
+    entrypoint: bin/vibe
+    commands: [vibe]
+    export: {image: mistral, paths: [bin, lib]}
+    python: true
+    login_file: .vibe/.env
+  - name: mistral-work
+    flavour: vibe
+    version: "{{ assistant_team_versions.mistral }}"
+    entrypoint: bin/vibe
+    commands: [vibe]
+    copy_from: mistral-priv
+    login_file: .vibe/.env
+
+# Profiles that log in to Vertex AI (Google Cloud CLI, .vertex.json).
+assistant_team_vertex_profiles: >-
+  {{ assistant_team_profiles | selectattr('provider', 'defined') | selectattr('provider', 'equalto', 'vertex')
+     | map(attribute='name') | list }}
+
+# Directories of every profile (scoped HOME, XDG and CLI homes of native-cli.py).
+assistant_team_profile_dirs: [.install, .config, .cache, .local/share, .local/state, tmp, .claude, .codex, .gemini, .vibe]
+
+# Downloads, checksum-pinned.
+assistant_team_downloads:
+  connector:
+    url: https://github.com/Aldenysq/agents-connector/releases/download/v0.1.0/agents-connector-x86_64-unknown-linux-gnu.tar.xz
+    checksum: sha256:cb9e0d92e55a3896e51e326d630330bde32b43fbb33b42d5498ef62613bdeacc
+  antigravity:
+    url: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.3.1-4582356770750464/linux-x64/cli_linux_x64.tar.gz
+    checksum: sha512:3b8349d72678795baf8788481815e20d7acf3b80f9d2f867a607e712bc6be7fb18fd7d4fcf3aeee4ae593b0f469684c6d3497524f10a4c426a1a2bdec20b1f68
+  python:
+    url: https://github.com/astral-sh/python-build-standalone/releases/download/20261003/cpython-3.12.15%2B20261003-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz  # noqa: yaml[line-length]
+    checksum: sha256:731af898886c5f821890dc901eca3c651cca8e51fa7308c159d12a1194aeac91
+    version: 3.12.15+20261003
+  gcloud:
+    url: https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-588.0.0-linux-x86_64.tar.gz
+    checksum: sha256:e38ceac43022bb5a4d94d5a4a9c9c51f90f28c910b59a018ae07011e220c4412

@@ -1,0 +1,14 @@
+[Unit]
+Description=Stock connector broker for project %i
+PartOf=assistant-connector@%i.target
+[Service]
+Environment={{ ('HOME=' + assistant_team_home) | replace('%', '%%') | to_json }}
+Environment={{ ('AC_AGENTS_ROOT=' + assistant_team_root) | replace('%', '%%') | to_json }}
+Environment=ASSISTANT_PROJECT=%i
+Environment={{ ('PATH=' + assistant_team_connector + '/routing:/usr/bin:/bin') | replace('%', '%%') | to_json }}
+UMask=0077
+ExecStartPre={{ (assistant_team_connector + '/routing/project-team.py') | replace('%', '%%') | to_json }} preflight %i
+ExecStart={{ (assistant_team_connector + '/bin/agents-connector') | replace('%', '%%') | to_json }} broker --socket {{ ((assistant_team_root | replace('%', '%%')) + '/projects/%i/broker.sock') | to_json }} --db {{ ((assistant_team_root | replace('%', '%%')) + '/projects/%i/db.sqlite') | to_json }} --session %i
+ExecStartPost={{ (assistant_team_connector + '/routing/connector-team.py') | replace('%', '%%') | to_json }} init
+Restart=on-failure
+RestartSec=2
