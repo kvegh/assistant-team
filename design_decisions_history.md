@@ -28,6 +28,13 @@ connection (`c9802e2`). This supersedes the earlier "not pushed/not deployed"
 checkpoint for the 2.0.0 rewrite, without claiming provider-backed acceptance,
 formal application review, or fresh-agent recreation.
 
+Documentation implementation: `899f185c892e83e4c38f46902ebd8c23854e91c7`.
+Only Markdown changed; executable/configuration/Vault/version files are
+unchanged. File-scope, whitespace, local-reference and public added-line
+privacy checks passed. This is documentation verification, not runtime or
+recreation acceptance.
+
+
 ## Preserve the approved generic lifecycle handoff — decision 2026-12-09 CET
 
 The user selected per-OS generic VM deployment and one OS-independent shutdown
