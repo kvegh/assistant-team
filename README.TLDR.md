@@ -1,11 +1,17 @@
 # assistant-team: TLDR
 
+Published code: **2.0.0**; private configuration: **0.3.0**. The recorded deployed
+model-free functional test passed on 2026-12-09; real model access is unverified.
+The approved generic lifecycle handoff is locally prepared, absent from current
+published refs, and needs reconciliation before integration. Read
+[Published state and continuation](README.md#published-state-and-continuation--2026-12-11-cet).
+
 - What: Claude Code, Codex, Gemini CLI, Mistral Vibe and Antigravity as one
   team on a RHEL 9.9 VM, linked by the Agents Connector broker; operator
   command `team`.
 - Deploy: AutoDeploy use case deployer, use case "Assistant team". Its infra
-  node runs `playbooks/aap-infra.yml`: VM (shared role `rhel_vm`, address
-  .40), rootless Podman, one image per harness, broker and application,
+  node runs `playbooks/aap-infra.yml`: VM (shared role `rhel_vm`, private
+  settings), rootless Podman, one image per harness, broker and application,
   eight login profiles, saved logins (best effort), functional test.
 - Config: private `assistant-team-secrets` (`aap-infra/` VM, roster, Vertex;
   `env_variables.yml` saved logins and Vertex project, inline vault ID cac;

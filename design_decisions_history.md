@@ -1,5 +1,76 @@
 # Design decisions history
 
+## Reconcile continuation, publication and acceptance — 2026-12-11 18:16 CET
+
+The user's 2026-12-11 decision makes owning repository knowledge and IaC the
+continuation baseline, without chat restoration, the prior Beads DB or a shared
+Dolt service. Beads remains live task tracking; protected credentials remain
+external inputs under their existing rules. Exact message time is unknown.
+This documentation records existing decisions and evidence, not a new design,
+source release, native approval or deployment.
+
+Direct SSH ref/source checks found public main
+`76051765266d5a883457668b1e53704a7e3fe27c` (2.0.0), private main
+`b5f7f3c8f59eb75ce03648e47bdc8a4192484aaa` (0.3.0). All other public branch tips
+predate the December rewrite; no published branch/tag supplies the later local
+lifecycle pair. This corrects the closed-task claim of published 2.1.0/0.4.0;
+why that claim differs from current refs is unknown. Original working trees and
+their later commits are preserved. No executable/CaC draft is republished here.
+
+The Ansible-only rewrite implementation is
+`58e34f9e1af2a9799b1b564178e2310f4266b427`; the user chose MAJOR 2.0.0 in
+`b91feb64846cfe83c6225ec2178c7e83d7d31e71`. The later user-selected VM sizing is
+4 vCPU, 16 GiB RAM and 20 GB disk (private implementation
+`b5f7f3c8f59eb75ce03648e47bdc8a4192484aaa`), superseding the earlier agent's
+8 GiB/40 GB choice below. The December 9 deployment and model-free functional
+test passed, collected by 03:56 CET, after AutoDeploy corrected its infra local
+connection (`c9802e2`). This supersedes the earlier "not pushed/not deployed"
+checkpoint for the 2.0.0 rewrite, without claiming provider-backed acceptance,
+formal application review, or fresh-agent recreation.
+
+## Preserve the approved generic lifecycle handoff — decision 2026-12-09 CET
+
+The user selected per-OS generic VM deployment and one OS-independent shutdown
+and retire pair owned by AutoDeploy. Shutdown escalates guest shutdown, ACPI,
+power-off; retire unregisters reachable RHEL guests and removes selected runtime
+VM/disk/snapshot/DHCP/inventory/DNS state while preserving declarative Git CaC.
+The choice supersedes the interim project-owned lifecycle design below; exact
+user-message time is not retained here. It does not authorize an operation.
+
+Prepared local public implementation
+`63a02191f7ebe440f26d030cdf8883f9c9d3d29b` (2026-12-09 08:39:45 CET) removes
+`playbooks/shutdown.yml` and `playbooks/retire.yml`, adjusts requirements/infra
+comments and documents generic lifecycle usage. Paired private implementation
+`3659acb7874096450ac2e0067f8c75259c32c44b` marks the old templates and hypervisor
+host absent and retains the functional-test template. The shared catalog must
+map this use case's RHEL VMs to `assistant_team_infra_vm`. State-absent entries
+are an agent implementation choice for removing existing controller objects.
+
+Those drafts are not on the current published refs. The README supplies the
+handoff contract so continuation does not require the original checkout. Their
+integration and the existing generic-lifecycle native approval blocker remain
+with the owning workstream. No lifecycle job, code merge or runtime test ran here.
+
+## Preserve product and authentication boundaries — reconciled 2026-12-11 CET
+
+The user retained all five harnesses, all eight login profiles and all four
+hidden roles on 2026-12-08. Profiles without roles are configured only (`tbd`).
+The user chose best-effort missing-only saved-login restore and manual refresh,
+removing the old automatic refresh/transfer/recovery stack. Vertex settings come
+from private CaC; the deployment installs the Google Cloud CLI for work-profile
+ADC login. Model access remains separate from local credential evidence.
+
+The user also requested dynamically definable roles, but explicitly limited WF6
+to Ansible, leaving the application unchanged. Source still fixes eight role
+names in `app/routing/connector-team.py`; deployment profile assignment does not
+implement arbitrary roles. Preserve that known limit rather than silently
+expanding application scope. Hidden-reader privacy, separate private/corporate
+connectors and allowance exhaustion without paid fallback originate in earlier
+recorded decisions, including `15fc0046de7bedc0134d24f69f32e1a25ca84130` and
+`bbd190028c4dfa3e402b1406388697d8674df6e8`. Current connector prompts explicitly
+lack real tools/account credentials. This review supplies no such integration,
+new provider permission, Slack service or Llama Stack/RAG component.
+
 ## Retire unregisters the VM from Red Hat (2.0.0) — 2026-12-08 19:02 CET
 
 User decision (2026-12-08 CET, in chat): "Assistant Team - Retire VM" first

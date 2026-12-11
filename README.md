@@ -12,6 +12,86 @@ This repository is public: Ansible code with generic defaults and the
 application. Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 
+## Published state and continuation — 2026-12-11 CET
+
+Current SSH `main` contains deployment source **2.0.0**, through
+[`76051765266d5a883457668b1e53704a7e3fe27c`](https://github.com/kvegh/assistant-team/commit/76051765266d5a883457668b1e53704a7e3fe27c).
+The matching private `main` contains **0.3.0**, through
+`b5f7f3c8f59eb75ce03648e47bdc8a4192484aaa`. The documentation-only update does
+not advance those code/configuration versions. The Ansible-only rewrite retained
+the application unchanged in `app/`; it was not a formal application review.
+
+The recorded 2026-12-09 deployment and deployed functional test passed by
+03:56 CET after correcting AutoDeploy's nested infra connection to local. That
+verified the workflow below with dummy harnesses, not current provider logins,
+model entitlement or autonomous model-backed collaboration. The installed source
+was not independently reread during this documentation review; current live
+state is unknown. A later closed task's 2.1.0/0.4.0 publication claim conflicts
+with the current remote refs and must not be used as publication evidence.
+
+Start a fresh agent with this README, [decision history](design_decisions_history.md),
+current private companion, and AutoDeploy's current public/private repositories.
+IaC plus those documents and established protected credentials are the recovery
+baseline. Old chat backups, an old Beads database and a shared Dolt service are
+not knowledge prerequisites. Beads retains live ownership and holds; recorded
+historical authority does not transfer operational permission. No fresh-agent
+recreation was run by this documentation change.
+
+### Approved lifecycle direction; pending source integration
+
+The user selected AutoDeploy's shared generic VM lifecycle on 2026-12-09:
+per-OS deployment, one "AutoDeploy - Shutdown VMs" and one
+"AutoDeploy - Retire VMs". Shutdown escalates from guest shutdown to ACPI and
+power-off; retire unregisters reachable RHEL guests, then removes only selected
+VM resources and matching runtime inventory/DHCP/DNS entries, preserving Git CaC
+for redeployment. Availability of a template is not permission to run it.
+
+The published 2.0.0 source below still has its older project-owned shutdown and
+retire playbooks. Locally prepared 2.1.0 removes those two playbooks, updates the
+Ansible requirements/infra comment and uses the generic jobs. The paired private
+0.4.0 change marks the two old templates and hypervisor inventory host absent,
+retains the functional-test template, and registers
+`vm_variables: {rhel: [assistant_team_infra_vm]}` in the owning AutoDeploy catalog.
+Those contracts describe the intended handoff without depending on local files.
+The shared owner documents its
+[generic VM job templates](https://github.com/kvegh/aap-autodeploy-configascode/blob/b7bf2291989609b372d8bb156da9e7d9c4400cea/README.md#generic-vm-job-templates);
+the use-case deployer supplies the current shared `rhel_vm` role.
+
+The local prepared public/private commits are respectively
+`63a02191f7ebe440f26d030cdf8883f9c9d3d29b` and
+`3659acb7874096450ac2e0067f8c75259c32c44b`. They are absent from current published
+branches/tags checked in this review. Their executable/CaC changes are not
+published by this documentation task. Reconcile these preserved drafts with
+current AutoDeploy source, its catalog and the existing lifecycle-test native
+approval blocker before any authorized integration; generic shutdown/retire live acceptance is
+not established here. The reason for the publication discrepancy is unknown.
+
+### Application boundaries
+
+The eight role names remain fixed in `app/routing/connector-team.py`. The private
+CaC maps those roles to account profiles, and new projects copy that setup;
+arbitrary new role names or a changed existing-project roster are application
+work, outside the Ansible-only rewrite. The user's desired dynamic role design
+is not established by a templated deployment roster. A profile marked `tbd`
+remains installed for login but starts no container until used by a role.
+
+Summarizer and observer read supplied team discussion privately and write
+operator-only reports. Private/corporate connector prompts explicitly say no
+real connector tools or account credentials are configured. Their role names
+and prompt text do not establish enforced service access or a working Slack
+integration. The current runtime is the Agents Connector SQLite/IPC broker,
+not the separate AAP Intelligent Assistant's vendor Llama Stack/RAG service.
+Preserve addressed messaging, private account separation and fixed wake notices;
+message bodies remain in authenticated IPC. Subscription exhaustion pauses work
+without automatic paid API fallback. Do not infer entitlement from a saved login.
+
+Historical auth-transfer/recovery jobs, isolation release and old runtime Vault
+stacks were removed by the lean rewrite; earlier successful tests of them in
+Git history do not describe the 2.0.0 path. Likewise, the older deferred UBI10
+image experiment and shared-provisioning clarification do not authorize a new
+image build or resume held implementation. Review current source before
+transferring any old plan; this pass adopts no replacement runtime or new tool.
+
 ## Architecture
 
 - **VM**: `assistant-team` on the AutoDeploy hypervisor's internal network,
@@ -101,7 +181,7 @@ As the runtime account on the VM (`sudo -iu ac-agents`; `team` is
 ## Configuration (private repository)
 
 - `aap-infra/assistant-team-infra.yml`: VM (name, MAC, address in the
-  assistant team range .40-.49, sizes), runtime account, roster, Vertex
+  privately selected network range, sizes), runtime account, roster, Vertex
   region and models, Google Cloud CLI switch, paths into the AutoDeploy
   private checkout (network, automation account, SSH key, Red Hat key).
 - `env_variables.yml` (inline vault, vault ID cac): `vaulted_assistant_team_logins`,
