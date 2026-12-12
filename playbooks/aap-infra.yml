@@ -61,8 +61,7 @@
         name: autodeploy_vault
       no_log: true
 
-    # include_vars reads its !unsafe values; only the values picked below
-    # are templated.
+    # Read the standard private inventory; use only the shared inputs below.
     - name: Load the AutoDeploy inventory file
       ansible.builtin.include_vars:
         file: "{{ autodeploy_secrets_dir }}/{{ assistant_team_infra_autodeploy_inventory.file }}"
@@ -76,8 +75,7 @@
         assistant_team_automation_keys: "{{ shared.host_authorized_keys[shared.host_automation_user] }}"
       vars:
         shared: >-
-          {{ (autodeploy_inventory_file.controller_inventories
-              | selectattr('name', 'equalto', assistant_team_infra_autodeploy_inventory.name) | first).variables }}
+          {{ autodeploy_inventory_file.all.vars }}
 
     # SSH needs the private key as a file; it lives only in this run's
     # temporary directory and the last play removes it.

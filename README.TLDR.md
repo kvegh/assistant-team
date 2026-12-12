@@ -1,5 +1,10 @@
 # assistant-team: TLDR
 
+Working inventory-reader correction: **2.0.1**, paired with private
+**0.5.0** and AutoDeploy's standard Git inventory. Native core 2.20.10
+reader checks passed; this does not establish a new deployed application test.
+See [reader compatibility](README.md#autodeploy-standard-inventory-reader--2026-12-12-1749-cet-source-preparation).
+
 Published code: **2.0.0**; private configuration: **0.3.0**. The recorded deployed
 model-free functional test passed on 2026-12-09; real model access is unverified.
 The approved generic lifecycle handoff is locally prepared, absent from current

@@ -1,5 +1,29 @@
 # Design decisions history
 
+## Read AutoDeploy standard inventory (2.0.1) — 2026-12-12 17:49 CET
+
+Verification follow-up, 2026-12-12 17:52 CET documentation: actual changed
+shared-input tasks passed in cached core2.20.10. Full public `aap-infra.yml`
+syntax remains incomplete because the existing local collection set cannot
+resolve the unchanged `redhat.rhel_system_roles.podman_image` in the image-build
+tasks. No dependency was installed or module changed; this tooling gap is not a
+passing full syntax result or a confirmed deployed defect.
+
+The user resumed the previously selected private Git inventory rollout. Its
+AutoDeploy data moves from CoP object variables to standard inventory
+`all.vars`; this paired consumer correction selects that mapping directly,
+retaining the existing shared-value inputs and secret handling. The matching
+private 0.5.0 infra input supplies the new relative path; the obsolete
+inventory-object name selector is removed. No application, VM lifecycle,
+credential source or target-selection decision changed.
+
+Actual production read/select tasks passed under cached AAP EE core2.20.10
+(Python3.12.15) with canonical new inventory and an unrelated undefined
+runtime-template fixture. Older local core2.16 fails the lazy-template case,
+so no support for that older core is claimed. No live apply, deployment or
+application test ran. This source preparation is not publication or formal
+review acceptance. Implementation commit will be added after coordinated commit.
+
 ## Reconcile continuation, publication and acceptance — 2026-12-11 18:16 CET
 
 The user's 2026-12-11 decision makes owning repository knowledge and IaC the

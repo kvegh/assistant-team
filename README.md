@@ -1,5 +1,25 @@
 # assistant-team
 
+## AutoDeploy standard inventory reader — 2026-12-12 17:49 CET source preparation
+
+Working source **2.0.1** reads the shared AutoDeploy configuration from the
+standard private inventory's `all.vars`, replacing the former CoP inventory
+object selector. Use matching private companion **0.5.0** and AutoDeploy's
+Git-inventory migration together; the private infra input supplies the relative
+path. No copy of shared network/account/key settings is introduced. Existing
+secret handling, VM decisions and the separate pending generic lifecycle
+integration are preserved.
+
+The actual production include/read tasks passed in the cached AAP EE
+(ansible-core 2.20.10, Python 3.12.15) against the full migrated AutoDeploy
+inventory and a fixture with an unrelated undefined runtime-only template:
+selected values are read without prematurely rendering unrelated templates.
+An older local core 2.16 eagerly templates that scenario and is not the selected
+runtime. No remote connection, live deployment, new dependency or application
+change was part of these source checks. Publication and deployed functional
+acceptance remain separate. Existing functional procedures below still apply
+after an authorized deployment; historic results do not prove this revision.
+
 A team of native AI coding CLIs that work together on one RHEL VM: Claude
 Code, Codex, Gemini CLI, Mistral Vibe and Antigravity, connected by the
 upstream [Agents Connector](https://github.com/Aldenysq/agents-connector)
@@ -11,6 +31,15 @@ operator-only reports and bridge accounts.
 This repository is public: Ansible code with generic defaults and the
 application. Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
+
+Full deployment-playbook syntax validation remains incomplete: the existing
+local collection set cannot resolve the unchanged
+`redhat.rhel_system_roles.podman_image` task in
+`playbooks/roles/assistant_team/tasks/images.yml`. No collection was installed,
+module replaced or deployment behavior changed to work around that tooling gap.
+The changed shared-input tasks themselves passed in the target EE as described
+above.
+
 
 ## Published state and continuation — 2026-12-11 CET
 
