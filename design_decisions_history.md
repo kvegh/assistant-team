@@ -2,6 +2,8 @@
 
 ## Read AutoDeploy standard inventory (2.0.1) — 2026-12-12 17:49 CET
 
+Implementation commit for the source changes in this entry: `19455300570875749588711a5ff951bb6e91ca38`.
+
 Verification follow-up, 2026-12-12 17:52 CET documentation: actual changed
 shared-input tasks passed in cached core2.20.10. Full public `aap-infra.yml`
 syntax remains incomplete because the existing local collection set cannot
