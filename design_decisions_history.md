@@ -1,5 +1,11 @@
 # Design decisions history
 
+## Keep the deferred TODO concise — 2026-12-13 14:41 CET
+
+The user requires a high-level TODO summary with its critical hold and finish
+check. Condense the UBI 10 item; prior decisions remain in this history. Advance
+the documentation patch to **2.1.2**; no image or runtime change is included.
+
 ## Publish deferred image-work documentation 2.1.1 — 2026-12-13 14:38 CET
 
 Documentation commit `6bc88837ab3532af52bec14e62c0fe4557121a76` restores the

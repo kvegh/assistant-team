@@ -1,9 +1,8 @@
 # assistant-team: TLDR
 
-Published documentation patch **2.1.1** restores the deferred UBI 10 image
-rebuild in [TODO.md](TODO.md), without changing the application, image bases or
-deployment behavior. Commit `6bc88837ab3532af52bec14e62c0fe4557121a76` was
-independently matched on remote main.
+Working documentation patch **2.1.2** condenses the deferred UBI 10 rebuild in
+[TODO.md](TODO.md). Publication is pending; application, image bases and deployment
+behavior are unchanged.
 
 Functional source checkpoint **2.1.0** added protected deployment receipts and shared VM consumer
 evidence; the application is unchanged. Remote publication is verified in the
