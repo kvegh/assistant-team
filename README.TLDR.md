@@ -1,5 +1,10 @@
 # assistant-team: TLDR
 
+Project-label metadata patch: public **2.0.2**, private **0.5.1**. The selected
+AAP label is `assistant_team`; owned inventory metadata now declares it alongside
+the already-labelled templates. Live application is a separate verified step.
+See [label scope](README.md#project-labels--source-202).
+
 Working inventory-reader correction: **2.0.1**, paired with private
 **0.5.0** and AutoDeploy's standard Git inventory. Native core 2.20.10
 reader checks passed; this does not establish a new deployed application test.

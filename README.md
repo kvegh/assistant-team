@@ -1,5 +1,27 @@
 # assistant-team
 
+## Project labels — source 2.0.2
+
+The user selected `assistant_team` as this project's AAP label on 2026-12-13.
+Use it on all owned job templates, workflow job templates, inventories and
+schedules where those objects exist. Existing active template definitions already
+use this label; the private companion now also declares it on its
+1 owned inventory. Supersede older project labels on editable objects without changing
+workload behavior, inventory values, schedule timing or enabled state. Historical
+job records and archived configuration remain historical evidence.
+
+Inventory `labels` lists are declarative metadata: the pinned certified inventory
+module does not expose that association. The coordinated AutoDeploy label-association
+step must consume those lists; a standalone CoP inventory apply alone does not
+apply them. This source update creates no missing AAP objects or schedules.
+
+Paired source versions: public **2.0.2**, private **0.5.1**.
+Actual target selections, label application and readback results are recorded
+separately in the private companion. No live label application or workload execution is claimed
+by this source preparation. See the [decision history](design_decisions_history.md)
+for the approved scope and verification limits.
+
+
 ## AutoDeploy standard inventory reader — 2026-12-12 17:49 CET source preparation
 
 Working source **2.0.1** reads the shared AutoDeploy configuration from the

@@ -1,5 +1,30 @@
 # Design decisions history
 
+## Project label coverage (2.0.2) — 2026-12-13 10:38:28 CET
+
+User decision: use `assistant_team` as the canonical project label on supported
+AAP job templates, workflow templates, inventories and schedules, superseding old
+project labels. The active template definitions already use the selected name.
+Add the same explicit desired association to the 1 owned
+inventory; keep runtime variables, SCM behavior, resource state and workload code unchanged.
+The inventory-module capability gap is handled by the coordinated AutoDeploy
+post-apply association step, not an unsupported module argument or a new helper
+in this project. The explicit `labels` metadata is ignored by the existing CoP
+inventory role until that step consumes it. No schedule is created or enabled.
+
+Public 2.0.2 and private 0.5.1 form this metadata/documentation
+patch. Source checks and exact-label/data-preservation comparisons are recorded
+at handoff; live apply/readback is separate and is not claimed by this entry.
+The existing absent-resource markers and historical archives remain unchanged.
+The exact-label source check passed for all three active job templates and
+the owned inventory. Non-label inventory data matched the previous revision,
+and whitespace validation passed. No application, provider or deployed workload
+test was needed or performed for this source metadata correction. Actual label
+application and readback remain a separate coordinated acceptance step.
+
+Label CaC implementation: `6c386a01f700c1b063412158bc64a22f656ef03f`.
+
+
 ## Read AutoDeploy standard inventory (2.0.1) — 2026-12-12 17:49 CET
 
 Implementation commit for the source changes in this entry: `19455300570875749588711a5ff951bb6e91ca38`.
