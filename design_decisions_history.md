@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Publish lifecycle source 2.1.0 — 2026-12-13 13:04:14 CET
+
+Implementation commit `f502f50e9d9f2aa22506261cc77b205858b8f884` contains the deployment receipt/provider-reference
+feature, documentation and version metadata. After SSH push, a fresh remote main
+lookup matched that exact implementation commit. This publication record
+supersedes the pending delivery status at earlier checkpoints; it does not claim
+live deployment, cross-AAP retirement, full pinned deployment syntax or formal
+review acceptance. Application code and runtime services were unchanged.
+
+
 ## Lifecycle feature delivery preparation (2.1.0) — 2026-12-13 12:59:49 CET
 
 Agent delivery preparation for the previously user-approved deployment receipt

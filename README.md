@@ -1,8 +1,8 @@
 # assistant-team
 
-Working source **2.1.0** adds deployment lifecycle receipts and shared VM consumer
-evidence. This is source delivery preparation; coordinated commit/publication and
-live deployment/removal acceptance remain separate. The application in `app/`
+Published source **2.1.0** adds deployment lifecycle receipts and shared VM consumer
+evidence. Implementation `f502f50e9d9f2aa22506261cc77b205858b8f884` was independently verified on remote main.
+Live deployment/removal acceptance remains unverified. The application in `app/`
 is unchanged. Earlier version and test checkpoints below retain their dates.
 
 ## Shared VM consumers across AAP instances

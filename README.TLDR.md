@@ -1,8 +1,9 @@
 # assistant-team: TLDR
 
-Working source **2.1.0** adds protected deployment receipts and shared VM consumer
-evidence; the application is unchanged. Coordinated publication and live
-deployment/removal acceptance remain unverified by these source checks.
+Published source **2.1.0** adds protected deployment receipts and shared VM consumer
+evidence; the application is unchanged. Remote publication is verified in the
+[decision history](design_decisions_history.md); live deployment/removal acceptance
+remains unverified.
 
 Shared VM consumer identity uses actual libvirt capabilities host UUID plus
 domain UUID in the existing encrypted AutoDeploy registry. `referenced_vms`
