@@ -1,5 +1,11 @@
 # Design decisions history
 
+## Publish concise UBI TODO 2.1.2 — 2026-12-13 14:43 CET
+
+Commit `05f02e4b6b79deb80ba7fe695c79b42d04bcf8ff` was independently matched
+on remote main after SSH push. Documentation/version checks passed; this receipt
+stays within **2.1.2**. The four-line TODO remains deferred; runtime is unchanged.
+
 ## Keep the deferred TODO concise — 2026-12-13 14:41 CET
 
 The user requires a high-level TODO summary with its critical hold and finish

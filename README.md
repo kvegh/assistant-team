@@ -1,9 +1,9 @@
 # assistant-team
 
-Working documentation patch **2.1.2** condenses the deferred UBI 10 rebuild in
-[TODO.md](TODO.md) to a high-level summary. Publication is pending. The application,
-image bases and deployment behavior are unchanged; the verified **2.1.0**
-functional source checkpoint follows.
+Published documentation patch **2.1.2** condenses the deferred UBI 10 rebuild in
+[TODO.md](TODO.md). Commit `05f02e4b6b79deb80ba7fe695c79b42d04bcf8ff` was matched
+on remote main. Application, image bases and deployment behavior are unchanged;
+the verified **2.1.0** functional source checkpoint follows.
 
 Functional source checkpoint **2.1.0** added deployment lifecycle receipts and shared VM consumer
 evidence. Implementation `f502f50e9d9f2aa22506261cc77b205858b8f884` was independently verified on remote main.
