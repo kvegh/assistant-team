@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Publish deferred image-work documentation 2.1.1 — 2026-12-13 14:38 CET
+
+Documentation commit `6bc88837ab3532af52bec14e62c0fe4557121a76` restores the
+deferred UBI 10 TODO, links it from README/TLDR and advances VERSION to **2.1.1**.
+After the normal SSH push, an independent remote-main lookup matched that exact
+commit. Prior target-decision commits remain ancestors of the published branch.
+
+Scoped paths, relative links, whitespace and version consistency passed. README
+and TLDR now record verified publication. This receipt is part of the same
+**2.1.1** documentation delivery, without another version increment. Deferred
+image work remains held; application, images and runtime are unchanged. No
+functional/deployed test or formal review acceptance is claimed. Transferred
+tracker-record closure is a separate audit step.
+
 ## Restore the deferred UBI 10 backlog — 2026-12-13 14:33 CET
 
 The user requested review of unfinished records and transfer of deferred work
