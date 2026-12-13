@@ -1,5 +1,32 @@
 # Design decisions history
 
+## Restore the deferred UBI 10 backlog — 2026-12-13 14:33 CET
+
+The user requested review of unfinished records and transfer of deferred work
+into each owning project's TODO. The earlier UBI 10 target was already published
+in `a19f81d` with history `f046fb53ebee8efaa8cb726b172c0a05b56315cd`.
+The 2.x rewrite removed TODO.md while retaining the historical deferral; current
+source still selects pinned Debian Node images. Restore one concise TODO entry
+instead of reviving old deployment stacks or claiming the image work was done.
+
+UBI 10 remains the selected future Node-image target, comparing its Node.js 22
+minimal/full candidates. UBI 9 is only a demonstrated-compatibility fallback.
+Preserve actual guest/runtime verification, rootless isolation, pinned native
+CLIs, account separation and private MCP. Earlier CPU results are historical;
+Python/Vibe base selection is separate. Current bases/download behavior remain.
+
+Advance VERSION to **2.1.1** under this repository's documentation PATCH rule and
+keep README/TLDR consistent. This documentation supersedes old reliance on a
+Beads-only deferred backlog without changing the original explicit hold. It
+selects no new architecture, component, image build, credential or live action.
+
+The full current review-policy README at official revision
+`ee8db41797988d4e9b9fbfdf7c7b66f4dc410a36` was read through a fresh SSH clone
+after the normal online page reader failed. Validation is limited to the scoped
+documentation, links, version consistency and whitespace. No functional/AAP
+review or deployed test is claimed. Publication and transferred-record closure
+remain pending; the resulting documentation commit reference follows delivery.
+
 ## Publish lifecycle source 2.1.0 — 2026-12-13 13:04:14 CET
 
 Implementation commit `f502f50e9d9f2aa22506261cc77b205858b8f884` contains the deployment receipt/provider-reference

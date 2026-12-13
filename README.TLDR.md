@@ -1,5 +1,9 @@
 # assistant-team: TLDR
 
+Working documentation patch **2.1.1** restores the deferred UBI 10 image
+rebuild in [TODO.md](TODO.md), without changing the application, image bases or
+deployment behavior. Publication of the documentation patch is pending.
+
 Published source **2.1.0** adds protected deployment receipts and shared VM consumer
 evidence; the application is unchanged. Remote publication is verified in the
 [decision history](design_decisions_history.md); live deployment/removal acceptance

@@ -1,5 +1,10 @@
 # assistant-team
 
+Working documentation patch **2.1.1** restores the explicitly deferred UBI 10
+image rebuild in [TODO.md](TODO.md). The current application, image bases and
+deployment behavior are unchanged. Publication of this documentation patch is
+pending; the verified **2.1.0** source checkpoint follows.
+
 Published source **2.1.0** adds deployment lifecycle receipts and shared VM consumer
 evidence. Implementation `f502f50e9d9f2aa22506261cc77b205858b8f884` was independently verified on remote main.
 Live deployment/removal acceptance remains unverified. The application in `app/`
