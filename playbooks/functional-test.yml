@@ -57,3 +57,9 @@
           ansible.builtin.command:
             argv: [python3, "{{ root }}/agent-connector/routing/validate_projects.py"]
           changed_when: false
+
+    - name: Record successful functional checks for this tracked deployment only
+      ansible.builtin.set_fact:
+        assistant_team_lifecycle_functional_ok: true
+      when: hostvars['localhost'].assistant_team_lifecycle_tracked | default(false) | bool
+      no_log: true

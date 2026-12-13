@@ -1,5 +1,135 @@
 # assistant-team
 
+Working source **2.1.0** adds deployment lifecycle receipts and shared VM consumer
+evidence. This is source delivery preparation; coordinated commit/publication and
+live deployment/removal acceptance remain separate. The application in `app/`
+is unchanged. Earlier version and test checkpoints below retain their dates.
+
+## Shared VM consumers across AAP instances
+
+The user approved one shared, whole-file Vault-encrypted VM consumer registry in
+private AutoDeploy CaC, alongside its per-AAP records. Consumers are exact
+AAP-instance/project pairs. A deployment-created VM is retired only after its
+last consumer releases it; its original creation evidence remains provenance,
+not per-project ownership. Reused/pre-existing VMs do not become deployment-created
+when another use case references them.
+
+This producer reads the actual libvirt capabilities host UUID as `provider_uuid`
+and the exact domain UUID. Its `created_vms` and `referenced_vms` lists contain the
+full verified VM record: provider/domain UUIDs, name, OS/IP, top-level disk, NIC
+network/MAC/IP and any earlier inventory-host receipts. A reference is a separate
+consumer record, not just a provider/domain pair or a new creation claim.
+Assistant emits it for a proven new guest or exact owned rerun; an unknown
+pre-existing guest still stops before bootstrap. Provider aliases, addresses,
+names and credentials do not establish provider identity. The current producer's
+BIOS qualification and firmware hold are described below.
+
+AutoDeploy retains the whole guest while another AAP-instance/project consumer
+needs it and verifies its recorded presence. Only the last consumer can retire a
+proven deployment-created VM, including its later workload data and snapshots.
+Pre-existing references, separate workload-created resources and shared backend
+or base images retain their existing preservation boundaries. A consumer is
+released only after the shared runner verifies the selected outcome.
+
+The shared runner intentionally holds removal when a VM must remain present and
+the deployment also has outside-VM effects or reversal hooks without sharing-aware
+proof. It stops before quiesce/cleanup rather than skipping a reversal or disabling
+a retained guest's dependencies. This Assistant installer currently emits empty
+`external_effects` and `hooks`: its application effects are inside the VM, so it
+needs no separate application uninstaller or external reversal hook.
+
+The existing native libvirt collection does not expose host capabilities UUID;
+a bounded read-only `virsh capabilities` supplies that missing observation. No
+new helper, dependency, service, CMDB or credential source is selected. The
+approved decision was recorded before producer changes. Publication and live
+acceptance remain separate outcomes.
+
+Four affected native provider/reference cases passed in **68.217s** on
+ansible-core **2.20.10** / Python **3.12.15**: creation, owned repeat, provider
+mismatch and nil identity. The earlier 12-test receipt result below predates
+provider tracking; no new full-suite result is claimed. Receipt-aware tests need
+the matching shared XML/provider guard and the existing EE `lxml` runtime. No
+dependency was installed. These isolated fixtures establish no live provider
+read, cross-AAP retirement or deployed removal result. General shared-object
+versioning remains deferred.
+
+
+## Deployment-only removal receipts
+
+The approved **Remove UseCase from AAP** workflow removes only effects of
+Deploy UseCase. For this project, the application and its installed packages,
+images and configuration are inside the deployment-created VM. AutoDeploy's
+exact-identity VM retirement removes that guest, its top-level disk and its DHCP
+reservation; the pre-existing network and base image remain shared prerequisites.
+The inspected installer makes no DNS, proxy or other host changes outside the
+guest and these generic VM resources. This statement covers the current source,
+not uninspected manual changes or a live deployment.
+
+The user clarified that a deployment-created VM is retired as a **complete unit**:
+its later workload data and snapshots are volatile and are removed with it.
+Pre-existing VMs and separate resources created later by workload jobs remain
+outside this removal scope. This does not authorize deleting shared backend/base
+images or unknown storage; exact VM and storage identity guards still apply.
+
+The tracked deployment path receives protected current/prior receipt JSON files
+from AutoDeploy. It must reject an unknown pre-existing guest **before** the
+installer changes it. An owned rerun requires the prior creation receipt and
+matching domain UUID, top-level disk, network, MAC and IP. A name or AAP label is
+not creation evidence. A missing previously recorded guest or orphan disk/DHCP
+reservation needs reconciliation, not automatic adoption or rebuild.
+
+Native Ansible tasks capture only actual successful creation facts and preserve
+the earliest before state across owned reruns. The receipt stays incomplete until
+VM/application deployment and the existing model-free functional test finish.
+An interrupted deployment retains incomplete evidence; it does not become a
+removal permission. Untracked direct deployment keeps its existing behavior.
+This adds no application change, provider login, model call, new credential source
+or live deletion authorization. Real deployment/removal acceptance remains
+unperformed.
+
+Tracked runs require both `usecase_infra_receipt_file` and
+`usecase_infra_previous_receipt_file`: existing sibling mode-0600 JSON files in
+the caller's private job scratch. The outer AutoDeploy runner encrypts this
+receipt in its per-instance state; credentials are not embedded in this public
+repository. Supplying neither file retains ordinary direct-deployment behavior.
+Use matching AutoDeploy source exposing the existing `rhel_vm` role and the
+`libvirt_vm` read-only creation-receipt guard on `ANSIBLE_ROLES_PATH`.
+
+Before a fresh guest, the native guard checks the domain name, exact target disk,
+static DHCP name/MAC/IP and current leases on the selected network. The current
+shared RHEL provisioning path is qualified here for BIOS guests. An unexpected
+firmware/NVRAM file lacks a before-creation proof and leaves the deployment
+incomplete before application changes; it is not guessed safe to delete. An
+owned rerun checks the exact recorded identities before convergence. Completion
+also checks both live and persistent domain definitions through the shared
+read-only guard. Its `virsh dumpxml --inactive` call fills the pinned
+community.libvirt 2.4.0 module's missing inactive-XML option; it performs no change.
+
+Focused native fixtures use existing Python/Ansible tooling, the selected CaC
+EE and a matching public AutoDeploy checkout:
+
+```sh
+AUTODEPLOY_SOURCE_DIR=/path/to/aap-autodeploy-configascode \
+  python3 -m unittest discover -s tests -p test_deployment_receipt.py -v
+```
+
+They exercise the shipped create-play control, receipt tasks and shared identity
+guard, substituting only libvirt/provisioning and guest-application effects.
+They cover fresh/owned/untracked paths, collisions, partial creation, failed
+functional checks and later identity drift. All **12 tests passed in 166.373s**
+on the existing CaC EE, ansible-core **2.20.10** / Python **3.12.15**. The four new
+native task files passed focused offline production-profile strict lint with zero
+failures/warnings using existing lint 26.8/core 2.16 tooling. Full deployment
+syntax against the required `redhat.rhel_system_roles` **1.120.5** remains
+unverified: the only inspected local system-role cache is **1.23.0**. No
+collection was installed or substituted as acceptance evidence.
+
+Missing tools/source produce skips, not acceptance. These fixtures do not
+establish a deployed application or live retirement result. The maintained
+[deployed functional test](#functional-test) remains the required application
+check after an authorized real deployment.
+
+
 ## Project labels — source 2.0.2
 
 The user selected `assistant_team` as this project's AAP label on 2026-12-13.
@@ -15,7 +145,8 @@ module does not expose that association. The coordinated AutoDeploy label-associ
 step must consume those lists; a standalone CoP inventory apply alone does not
 apply them. This source update creates no missing AAP objects or schedules.
 
-Paired source versions: public **2.0.2**, private **0.5.1**.
+Label-patch source checkpoint: public **2.0.2**, private **0.5.1**; its label
+behavior remains included in public **2.1.0**.
 Actual target selections, label application and readback results are recorded
 separately in the private companion. No live label application or workload execution is claimed
 by this source preparation. See the [decision history](design_decisions_history.md)
@@ -24,13 +155,13 @@ for the approved scope and verification limits.
 
 ## AutoDeploy standard inventory reader — 2026-12-12 17:49 CET source preparation
 
-Working source **2.0.1** reads the shared AutoDeploy configuration from the
+Source **2.0.1** introduced the shared AutoDeploy configuration reader from the
 standard private inventory's `all.vars`, replacing the former CoP inventory
-object selector. Use matching private companion **0.5.0** and AutoDeploy's
-Git-inventory migration together; the private infra input supplies the relative
-path. No copy of shared network/account/key settings is introduced. Existing
-secret handling, VM decisions and the separate pending generic lifecycle
-integration are preserved.
+object selector; it remains included in **2.1.0**. That checkpoint used private
+companion **0.5.0** and AutoDeploy's Git-inventory migration together; the private
+infra input supplies the relative path. No copy of shared network/account/key
+settings is introduced. Existing secret handling and VM decisions are preserved;
+the earlier generic lifecycle proposal remains dated historical evidence below.
 
 The actual production include/read tasks passed in the cached AAP EE
 (ansible-core 2.20.10, Python 3.12.15) against the full migrated AutoDeploy
@@ -65,20 +196,20 @@ above.
 
 ## Published state and continuation — 2026-12-11 CET
 
-Current SSH `main` contains deployment source **2.0.0**, through
+At the 2026-12-11 checkpoint, SSH `main` contained deployment source **2.0.0**, through
 [`76051765266d5a883457668b1e53704a7e3fe27c`](https://github.com/kvegh/assistant-team/commit/76051765266d5a883457668b1e53704a7e3fe27c).
-The matching private `main` contains **0.3.0**, through
-`b5f7f3c8f59eb75ce03648e47bdc8a4192484aaa`. The documentation-only update does
+The matching private `main` then contained **0.3.0**, through
+`b5f7f3c8f59eb75ce03648e47bdc8a4192484aaa`. That documentation-only update did
 not advance those code/configuration versions. The Ansible-only rewrite retained
 the application unchanged in `app/`; it was not a formal application review.
 
 The recorded 2026-12-09 deployment and deployed functional test passed by
 03:56 CET after correcting AutoDeploy's nested infra connection to local. That
 verified the workflow below with dummy harnesses, not current provider logins,
-model entitlement or autonomous model-backed collaboration. The installed source
-was not independently reread during this documentation review; current live
-state is unknown. A later closed task's 2.1.0/0.4.0 publication claim conflicts
-with the current remote refs and must not be used as publication evidence.
+model entitlement or autonomous model-backed collaboration. That review did not
+independently reread installed source; its live state was unknown. At that
+checkpoint, a later closed task's 2.1.0/0.4.0 publication claim conflicted with the
+reviewed remote refs and was not accepted as publication evidence.
 
 Start a fresh agent with this README, [decision history](design_decisions_history.md),
 current private companion, and AutoDeploy's current public/private repositories.
@@ -90,6 +221,10 @@ recreation was run by this documentation change.
 
 ### Approved lifecycle direction; pending source integration
 
+This is the historical 2026-12-11 proposal and publication discrepancy. Its
+locally prepared version number does not establish publication or describe the
+current **2.1.0** receipt implementation above.
+
 The user selected AutoDeploy's shared generic VM lifecycle on 2026-12-09:
 per-OS deployment, one "AutoDeploy - Shutdown VMs" and one
 "AutoDeploy - Retire VMs". Shutdown escalates from guest shutdown to ACPI and
@@ -97,25 +232,24 @@ power-off; retire unregisters reachable RHEL guests, then removes only selected
 VM resources and matching runtime inventory/DHCP/DNS entries, preserving Git CaC
 for redeployment. Availability of a template is not permission to run it.
 
-The published 2.0.0 source below still has its older project-owned shutdown and
-retire playbooks. Locally prepared 2.1.0 removes those two playbooks, updates the
+At that checkpoint, published 2.0.0 still had its older project-owned shutdown and
+retire playbooks. A locally prepared 2.1.0 draft removed those two playbooks, updated the
 Ansible requirements/infra comment and uses the generic jobs. The paired private
 0.4.0 change marks the two old templates and hypervisor inventory host absent,
 retains the functional-test template, and registers
 `vm_variables: {rhel: [assistant_team_infra_vm]}` in the owning AutoDeploy catalog.
-Those contracts describe the intended handoff without depending on local files.
+Those contracts described the intended handoff without depending on local files.
 The shared owner documents its
 [generic VM job templates](https://github.com/kvegh/aap-autodeploy-configascode/blob/b7bf2291989609b372d8bb156da9e7d9c4400cea/README.md#generic-vm-job-templates);
 the use-case deployer supplies the current shared `rhel_vm` role.
 
 The local prepared public/private commits are respectively
 `63a02191f7ebe440f26d030cdf8883f9c9d3d29b` and
-`3659acb7874096450ac2e0067f8c75259c32c44b`. They are absent from current published
-branches/tags checked in this review. Their executable/CaC changes are not
-published by this documentation task. Reconcile these preserved drafts with
-current AutoDeploy source, its catalog and the existing lifecycle-test native
-approval blocker before any authorized integration; generic shutdown/retire live acceptance is
-not established here. The reason for the publication discrepancy is unknown.
+`3659acb7874096450ac2e0067f8c75259c32c44b`. Inspection at that checkpoint did not
+find them on the published branches/tags. This historical evidence grants no
+authority to resume a draft, answer an old approval or claim current publication.
+The reason for the discrepancy was unknown. Current delivery evidence belongs
+to the source qualifications above and the coordinated publication record.
 
 ### Application boundaries
 

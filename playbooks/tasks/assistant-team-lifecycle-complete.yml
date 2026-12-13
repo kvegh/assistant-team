@@ -1,0 +1,24 @@
+---
+- name: Complete only a verified guest and application deployment
+  no_log: true
+  block:
+    - name: Require the selected guest's successful model-free functional test
+      ansible.builtin.assert:
+        that:
+          - assistant_team_lifecycle_receipt.created_vms | length == 1
+          - hostvars[assistant_team_infra_vm.name].assistant_team_lifecycle_functional_ok | default(false) is sameas true
+          - assistant_team_lifecycle_receipt.baseline is mapping
+        fail_msg: The deployment receipt remains incomplete until the selected guest's functional checks pass.
+        quiet: true
+
+    - name: Mark only the verified deployment effects complete
+      ansible.builtin.set_fact:
+        assistant_team_lifecycle_receipt: >-
+          {{ assistant_team_lifecycle_receipt | combine({'complete': true, 'effects_complete': true}) }}
+
+    - name: Persist the verified receipt for AutoDeploy's encrypted instance state
+      ansible.builtin.copy:
+        content: "{{ assistant_team_lifecycle_receipt | to_nice_json }}"
+        dest: "{{ usecase_infra_receipt_file }}"
+        mode: "0600"
+      diff: false

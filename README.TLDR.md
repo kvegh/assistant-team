@@ -1,19 +1,47 @@
 # assistant-team: TLDR
 
-Project-label metadata patch: public **2.0.2**, private **0.5.1**. The selected
+Working source **2.1.0** adds protected deployment receipts and shared VM consumer
+evidence; the application is unchanged. Coordinated publication and live
+deployment/removal acceptance remain unverified by these source checks.
+
+Shared VM consumer identity uses actual libvirt capabilities host UUID plus
+domain UUID in the existing encrypted AutoDeploy registry. `referenced_vms`
+contains the full verified guest record, separately from creation provenance.
+This producer captures new guests and exact owned reruns; it refuses unknown
+pre-existing guest bootstrap. Only the last AAP-instance/project consumer may
+retire a proven deployment-created guest as a complete volatile unit.
+[Decision and scope](README.md#shared-vm-consumers-across-aap-instances).
+
+Working source adds protected VM creation receipts to tracked Deploy UseCase runs
+for the combined Remove UseCase workflow. Unknown existing guests are rejected;
+owned reruns require exact identities, and completion requires the existing
+model-free functional test. [Scope and limits](README.md#deployment-only-removal-receipts).
+The earlier 12-test receipt suite passed before provider tracking; four affected
+provider/reference cases now pass on core 2.20.10. Publication and live removal
+acceptance remain separate.
+A deployment-created VM retires as one volatile unit, including later workload
+data/snapshots; pre-existing VMs, separate workload-created resources and shared
+backend/base images remain preserved.
+Removal intentionally holds if retained VMs coexist with outside-VM effects or
+hooks without sharing-aware reversal proof. This installer currently emits no
+such effects/hooks; its application changes stay inside the guest.
+
+Historical label-patch checkpoint: public **2.0.2**, private **0.5.1**, included in
+current public **2.1.0**. The selected
 AAP label is `assistant_team`; owned inventory metadata now declares it alongside
 the already-labelled templates. Live application is a separate verified step.
 See [label scope](README.md#project-labels--source-202).
 
-Working inventory-reader correction: **2.0.1**, paired with private
+Inventory-reader checkpoint: **2.0.1**, paired with private
 **0.5.0** and AutoDeploy's standard Git inventory. Native core 2.20.10
 reader checks passed; this does not establish a new deployed application test.
 See [reader compatibility](README.md#autodeploy-standard-inventory-reader--2026-12-12-1749-cet-source-preparation).
 
-Published code: **2.0.0**; private configuration: **0.3.0**. The recorded deployed
+Historical 2026-12-11 publication checkpoint: code **2.0.0**, private
+configuration **0.3.0**. The recorded deployed
 model-free functional test passed on 2026-12-09; real model access is unverified.
-The approved generic lifecycle handoff is locally prepared, absent from current
-published refs, and needs reconciliation before integration. Read
+The older generic lifecycle draft and its publication discrepancy are historical;
+they do not establish delivery of the current receipt feature. Read
 [Published state and continuation](README.md#published-state-and-continuation--2026-12-11-cet).
 
 - What: Claude Code, Codex, Gemini CLI, Mistral Vibe and Antigravity as one

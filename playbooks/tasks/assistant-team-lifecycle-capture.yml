@@ -1,0 +1,112 @@
+---
+# Libvirt's selected XML plus successful shared-role creation facts establish the
+# exact identity. Native filters validate the single disk/NIC shape; no custom
+# XML helper, API client or credentials are introduced.
+- name: Capture the proven deployment-created guest identity
+  no_log: true
+  vars:
+    assistant_team_lifecycle_inputs: "{{ hostvars['localhost'] }}"
+    assistant_team_lifecycle_vm: "{{ assistant_team_lifecycle_inputs.assistant_team_infra_vm }}"
+    assistant_team_lifecycle_disk: "{{ assistant_team_lifecycle_inputs.assistant_team_infra_vm_dir }}/{{ assistant_team_lifecycle_vm.name }}.qcow2"
+    assistant_team_lifecycle_old_vms: "{{ assistant_team_lifecycle_inputs.assistant_team_lifecycle_previous.created_vms | default([]) }}"
+    assistant_team_lifecycle_disk_pattern: >-
+      (?s)<disk\b(?=[^>]*\bdevice=["']disk["'])[^>]*>.*?<source\b[^>]*\bfile=["']([^"']+)["']
+    assistant_team_lifecycle_disk_tag_pattern: >-
+      (?s)<disk\b(?=[^>]*\bdevice=["']disk["'])[^>]*>
+    assistant_team_lifecycle_interface_pattern: '(?s)<interface\b[^>]*>.*?</interface>'
+    assistant_team_lifecycle_uuid_pattern: '<uuid>\s*([^<]+?)\s*</uuid>'
+    assistant_team_lifecycle_mac_pattern: >-
+      (?i)<mac\b[^>]*\baddress=["']{{ assistant_team_lifecycle_vm.mac | regex_escape }}["']
+    assistant_team_lifecycle_source_pattern: >-
+      <source\b[^>]*\bnetwork=["']{{ assistant_team_lifecycle_inputs.assistant_team_infra_network | regex_escape }}["']
+    assistant_team_lifecycle_dhcp_pattern: >-
+      (?ix)<host\b
+      (?=[^>]*\bmac=["']{{ assistant_team_lifecycle_vm.mac | regex_escape }}["'])
+      (?=[^>]*\bip=["']{{ assistant_team_lifecycle_vm.ip | regex_escape }}["'])
+      (?=[^>]*\bname=["']{{ assistant_team_lifecycle_vm.name | regex_escape }}["'])[^>]*>
+  block:
+    - name: Recheck the actual provider before recording domain evidence
+      ansible.builtin.include_tasks: assistant-team-lifecycle-provider.yml
+
+    - name: Require successful role creation facts or prior exact creation provenance
+      ansible.builtin.assert:
+        that:
+          - assistant_team_lifecycle_vm.name in (rhel_vm_created | default([])) or assistant_team_lifecycle_old_vms | length == 1
+        fail_msg: A newly appeared domain without successful creation facts needs reconciliation, not inferred ownership.
+        quiet: true
+
+    - name: Read only the selected created domain XML
+      community.libvirt.virt:
+        command: get_xml
+        name: "{{ assistant_team_lifecycle_vm.name }}"
+      register: assistant_team_lifecycle_created_xml
+
+    - name: Read only its existing network after provisioning
+      community.libvirt.virt_net:
+        command: get_xml
+        name: "{{ assistant_team_lifecycle_inputs.assistant_team_infra_network }}"
+      register: assistant_team_lifecycle_created_network
+
+    - name: Require a valid UUID and the exact single top-level disk, NIC and reservation
+      ansible.builtin.assert:
+        that:
+          - assistant_team_lifecycle_created_xml.get_xml | regex_findall(assistant_team_lifecycle_uuid_pattern) | length == 1
+          - >-
+            assistant_team_lifecycle_created_xml.get_xml | regex_findall(assistant_team_lifecycle_uuid_pattern)
+            | first | lower != '00000000-0000-0000-0000-000000000000'
+          - >-
+            (assistant_team_lifecycle_created_xml.get_xml | regex_findall(assistant_team_lifecycle_uuid_pattern) | first)
+            is match('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+          # The current rhel_vm path creates BIOS guests. A firmware file
+          # without a pre-creation absence proof needs explicit reconciliation.
+          - assistant_team_lifecycle_created_xml.get_xml | regex_findall('<nvram') | length == 0
+          - assistant_team_lifecycle_created_xml.get_xml | regex_findall(assistant_team_lifecycle_disk_tag_pattern) | length == 1
+          - assistant_team_lifecycle_created_xml.get_xml | regex_findall(assistant_team_lifecycle_disk_pattern) == [assistant_team_lifecycle_disk]
+          - assistant_team_lifecycle_created_xml.get_xml | regex_findall(assistant_team_lifecycle_interface_pattern) | length == 1
+          - >-
+            assistant_team_lifecycle_created_xml.get_xml | regex_findall(assistant_team_lifecycle_interface_pattern)
+            | select('search', assistant_team_lifecycle_mac_pattern)
+            | select('search', assistant_team_lifecycle_source_pattern) | list | length == 1
+          - assistant_team_lifecycle_created_network.get_xml | regex_findall(assistant_team_lifecycle_dhcp_pattern) | length == 1
+          - >-
+            assistant_team_lifecycle_old_vms | length == 0
+            or (assistant_team_lifecycle_created_xml.get_xml | regex_findall(assistant_team_lifecycle_uuid_pattern) | first | lower)
+               == (assistant_team_lifecycle_old_vms[0].uuid | lower)
+        fail_msg: The created guest's UUID, disk, NIC or DHCP identity does not match the bounded deployment.
+        quiet: true
+
+    - name: Record this actual creation identity while keeping application effects incomplete
+      ansible.builtin.set_fact:
+        assistant_team_lifecycle_receipt: >-
+          {{ assistant_team_lifecycle_inputs.assistant_team_lifecycle_receipt | combine({
+               'complete': false, 'effects_complete': false,
+               'provider_uuid': assistant_team_lifecycle_provider_uuid,
+               'created_vms': [{
+                 'created_by_deploy_usecase': true, 'provider_uuid': assistant_team_lifecycle_provider_uuid,
+                 'name': assistant_team_lifecycle_vm.name,
+                 'os': 'rhel', 'ip': assistant_team_lifecycle_vm.ip,
+                 'uuid': assistant_team_lifecycle_created_xml.get_xml | regex_findall(assistant_team_lifecycle_uuid_pattern) | first,
+                 'disks': [assistant_team_lifecycle_disk],
+                 'nics': [{'network': assistant_team_lifecycle_inputs.assistant_team_infra_network,
+                           'mac': assistant_team_lifecycle_vm.mac, 'ip': assistant_team_lifecycle_vm.ip}],
+                 'inventory_hosts': (assistant_team_lifecycle_old_vms[0].inventory_hosts | default([]))
+                                    if assistant_team_lifecycle_old_vms | length > 0 else []}]}) }}
+      delegate_to: localhost
+      delegate_facts: true
+
+    - name: Record consumption separately without granting additional creation authority
+      ansible.builtin.set_fact:
+        assistant_team_lifecycle_receipt: >-
+          {{ hostvars['localhost'].assistant_team_lifecycle_receipt | combine({
+               'referenced_vms': hostvars['localhost'].assistant_team_lifecycle_receipt.created_vms}) }}
+      delegate_to: localhost
+      delegate_facts: true
+
+    - name: Persist exact creation evidence before application installation or completion
+      ansible.builtin.copy:
+        content: "{{ hostvars['localhost'].assistant_team_lifecycle_receipt | to_nice_json }}"
+        dest: "{{ assistant_team_lifecycle_inputs.usecase_infra_receipt_file }}"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+      diff: false

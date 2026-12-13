@@ -1,5 +1,159 @@
 # Design decisions history
 
+## Lifecycle feature delivery preparation (2.1.0) — 2026-12-13 12:59:49 CET
+
+Agent delivery preparation for the previously user-approved deployment receipt
+and cross-AAP shared VM consumer feature. Advance the authoritative VERSION from
+2.0.2 to 2.1.0 as a minor feature release. Keep the application unchanged and
+preserve the dated label, inventory-reader and earlier lifecycle-draft records;
+the old draft's coincident version number is not current publication evidence.
+
+Current documentation distinguishes actual capabilities host UUID/domain UUID
+from aliases and describes full verified `referenced_vms` records separately from
+creation provenance. The shared AutoDeploy registry preserves exact consumers,
+retains a needed guest and retires a proven deployment-created VM only after its
+last consumer releases it, as one volatile unit. Preserve pre-existing guests,
+separate workload-created resources and shared backend/base images. Unknown
+guest mutation and unproven firmware remain explicit holds in this producer.
+
+Document the shared runner's deliberate hold when retained VMs coexist with
+outside-VM effects/hooks that lack sharing-aware reversal proof. Assistant's
+current installer emits no such external effects/hooks; its application changes
+are contained in the deployment-created guest. No new uninstaller, helper,
+credential source, infrastructure operation or architecture is selected here.
+
+Source evidence remains the historical 12-test receipt run and four affected
+provider/reference cases; no later full-suite, live cross-AAP retirement or
+deployed acceptance is inferred. Full pinned deployment syntax remains unverified
+against the required system-role version. This preparation changes VERSION and
+documentation only. Root coordinates serial commits, implementation commit
+references and fresh publication evidence; those steps remain pending.
+
+## Shared VM producer source verification — 2026-12-13 12:58:10 CET
+
+Implemented the previously approved native provider/domain identity evidence.
+The producer reads actual libvirt capabilities host UUID, keeps full creation
+proof separate from selected created/reused consumer references, rejects nil or
+changed provider identities, and does not upgrade pre-existing/reused resources
+to created. References do not authorize unknown guest bootstrap.
+
+Four affected native provider/reference cases passed in68.217s on core2.20.10/Python3.12.15: new creation, owned repeat, provider mismatch and nil identity. The earlier12-test receipt suite result is historical pre-provider coverage; no new full-suite result is claimed.
+The existing strict unknown-guest mutation refusal remains unchanged. Receipt-aware tests require the matching shared read-only XML/provider guard and the existing EE lxml runtime; no dependency was installed. Whole created guests stay volatile units as separately approved.
+
+Native producer task lint is focused/offline using existing tooling; source
+fixtures substitute external effects and do not establish live deployment or
+removal. No provider/guest API call, secret decryption, dependency installation or
+Git operation ran. General version negotiation remains deferred. Publication and
+actual functional acceptance remain separate; implementation commit references
+will be recorded by the coordinated serial delivery.
+
+
+## Shared VM consumer identity evidence — 2026-12-13 12:32:22 CET
+
+Recorded before producer code changes. The user approved one shared, whole-file
+Vault-encrypted VM registry in the existing private AutoDeploy CaC repository,
+alongside per-AAP state, with consumers keyed by AAP-instance/project pairs.
+Only the last consumer may retire a proven deployment-created VM as a volatile
+complete unit. Keep original creation provenance while any consumer remains;
+adding a reference cannot turn pre-existing/reused guests into created resources.
+Exact original user-message time is unavailable; this is the source record time.
+
+This project supplies actual provider/domain identities for selected created and
+reused guests. Read the libvirt capabilities host UUID through existing read-only
+virsh because the pinned native libvirt collection lacks that capability. Use
+provider UUID plus domain UUID, never a hostname alias, IP or credential field.
+Existing exact disk/NIC/NVRAM creation receipts remain authoritative for deletion;
+references do not authorize unknown guest mutation or bootstrap. Unknown or
+mismatched provider evidence must stop, not be guessed from current aliases.
+
+Reuse existing protected state/CAS/Vault/credential mechanisms. No service, CMDB,
+new dependency, helper framework or live target action is authorized by this
+producer change. General shared-object versioning remains deferred. Status:
+decision documented before implementation; source tests, publication/versioning
+and live acceptance will be evidenced separately by the coordinating delivery.
+
+
+## Deployment receipt source verification — 2026-12-13 12:16:24 CET
+
+Implemented the previously approved native receipt boundary around shared VM
+provisioning. Tracked mode validates sibling protected input/output files and
+same-instance prior provenance, rejects unknown existing guests and disk/static
+DHCP/lease collisions, captures successful creation facts plus exact live domain
+UUID/disk/NIC/DHCP evidence, and preserves the earliest baseline on owned repeats.
+The existing shared read-only guard checks owned guests before convergence and
+both live/persistent definitions before completion. Only a successful existing
+model-free functional test can complete the receipt. Ordinary untracked behavior
+and the application source are unchanged. Unexpected unproven firmware remains
+an explicit incomplete case in this BIOS-qualified path.
+
+Verification: 12 tests passed in166.373s on the existing network-disabled CaC EE
+(core2.20.10/Python3.12.15). Fixtures run the actual orchestration/tasks and shared
+identity guard; libvirt/provisioning and guest-application effects are isolated
+fixtures. They cover new/owned/untracked paths, collisions, partial failures,
+functional failure, persistent UUID drift, extra storage and unproven firmware.
+YAML/Python/whitespace checks passed. Four new task files passed focused strict
+production-profile offline lint with0 failures/0 warnings (lint26.8/core2.16).
+The first fixture run exposed a source YAML scalar formatting error and fixture
+local-become setup; both were corrected. A later owned-repeat fixture lacked the
+shared guard's new persistent-XML virsh boundary; its corrected focused repeat
+passed before the final full suite. These are development checks, not a formal
+project review or live application/retirement acceptance.
+
+Full pinned deployment syntax remains unverified because the inspected local
+system-role cache is1.23.0 rather than required1.120.5. No dependency was installed
+or substituted as passing evidence. Publication/versioning and real authorized
+AAP deployment/removal remain separate delivery steps; the implementation commit
+reference will be recorded after coordinated publication.
+
+
+## Deployment-created guests are volatile complete units — 2026-12-13 12:15:12 CET
+
+The user clarified the approved removal boundary: retire a deployment-created VM
+as a complete unit, including later workload data and snapshots inside that VM.
+Pre-existing VMs and separate resources later created by workload jobs remain
+preserved. Exact original user-message time is unavailable; this is the owning
+source record time. This supersedes any interpretation that data/snapshots inside
+an owned deployment VM must survive its retirement.
+
+This scope clarification does not authorize deleting shared backend/base images
+or unknown storage. Keep earliest creation provenance and repeat/identity guards.
+AutoDeploy owns the generic bounded VM/snapshot cleanup implementation; no
+Assistant application change or new deletion method is added here. Live removal
+acceptance remains unperformed. This documentation entry selects no target and
+creates no new deployment or credential authority.
+
+
+## Deployment-only removal receipt boundary — 2026-12-13 12:02:04 CET
+
+Recorded before code. The user's approved cross-project lifecycle removes only
+Deploy UseCase effects, preserves shared/pre-existing and later workload-created
+resources, and requires complete provenance and guarded reversal. The parent
+implementation assigned this owning Assistant-team receipt stream under
+`bead-wd-hzqm.5`; exact user-message time is unavailable.
+
+Implement native YAML receipt tasks around the existing shared VM provisioning
+and the unchanged in-guest application installer. The inspected deployment's
+external effects are the generic VM/domain disk/DHCP resources; it does not
+configure external DNS, a proxy or a new libvirt network. Reuse shared retirement
+and its read-only identity guard rather than add another provisioner, application
+uninstaller or helper script. Existing community.libvirt 2.4.0 is retained for
+libvirt: the selected certified host roles do not expose that capability.
+
+A tracked unknown pre-existing VM cannot be reversed safely after convergence;
+stop before changing it. An exact previously recorded deployment-created guest
+can be converged because removal retires that same guest. Capture actual new
+creation facts, preserve earliest baseline/cumulative evidence, and mark complete
+only after the existing model-free functional test succeeds. Do not infer success
+from a VM name, a launched job or partial playbook progress. Ordinary untracked
+deployment remains available with its existing semantics. No application, model,
+credential, access or live-target decision changes.
+
+Status: scope documented before implementation. Focused native fixtures and
+source checks will be recorded after execution. Live deployment/removal remains
+unverified. Root coordinates versioning and publication; no implementation commit
+exists yet for this entry.
+
+
 ## Project label coverage (2.0.2) — 2026-12-13 10:38:28 CET
 
 User decision: use `assistant_team` as the canonical project label on supported
