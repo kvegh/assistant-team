@@ -1,0 +1,34 @@
+---
+# Install the assistant team on its existing VM, then run the functional test.
+#
+# Job template "Deploy Assistant Team" (AAP inventory "Assistant Team"), the
+# only node of the workflow "Deploy External Prerequirements: assistant_team"
+# that the AutoDeploy use case deployer starts. AutoDeploy owns the VM: create
+# it with the shared Base jobs "Define new VM", "Deploy defined VMs" and
+# "Configure RHEL OS" (registration, root growth, update) before this job.
+#
+# Inputs:
+# - host variables of the "assistant_team" group (private CaC): ansible_host,
+#   assistant_team_user, assistant_team_roles, assistant_team_vertex_settings
+#   (the Vertex settings without the project), assistant_team_gcloud;
+# - credential "Assistant Team inputs" (extra variables, secret):
+#   assistant_team_vertex_project and assistant_team_saved_logins (YAML list of
+#   {path, content}; an empty value restores nothing);
+# - machine credential of the automation account on the VM.
+#
+# Rerunnable: the installation converges; the functional test uses its own
+# disposable projects (see functional-test.yml).
+
+- name: Install the assistant team
+  hosts: assistant_team
+  become: true
+  roles:
+    - role: assistant_team
+      # The project ID is a credential input so that the CaC keeps all
+      # Vault-encrypted values in one AAP credential; the other Vertex
+      # settings are plain host variables.
+      assistant_team_vertex: "{{ assistant_team_vertex_settings | combine({'project': assistant_team_vertex_project}) }}"
+      assistant_team_logins: "{{ assistant_team_saved_logins | default('[]', true) | string | from_yaml }}"
+
+- name: Run the functional test
+  ansible.builtin.import_playbook: functional-test.yml

@@ -1,6 +1,6 @@
 ---
 # Configuration of the assistant team installation. The deployment passes the
-# values of the private configuration (playbooks/aap-infra.yml); the defaults
+# values of the private configuration (playbooks/deploy.yml); the defaults
 # here are generic.
 
 # Unprivileged account that owns the installation (<home>/ac-agents) and runs

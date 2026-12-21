@@ -1,6 +1,6 @@
 ---
 # Functional test of the deployed assistant team, on the VM, without logins
-# or model calls. Last step of playbooks/aap-infra.yml; also the job template
+# or model calls. Last step of playbooks/deploy.yml; also the job template
 # "Assistant Team - Functional Test" (AAP inventory "Assistant Team").
 #   1. `team --help` answers with the project commands;
 #   2. `team setup --list` shows all eight login profiles installed (and,
@@ -12,7 +12,7 @@
 # Fails on the first step that does not hold.
 #
 # Host variable: assistant_team_user (runtime account), from the AAP
-# inventory or the infra playbook.
+# inventory.
 
 - name: Functional test of the assistant team
   hosts: assistant_team
