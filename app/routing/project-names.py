@@ -18,7 +18,8 @@ def validate(name,home=None):
         raise ValueError('Use lowercase letters/digits, underscores or hyphens; start with a letter/digit')
     if home is not None:
         root=pathlib.Path(home)/'projects'/name
-        endpoints=[root/'broker.sock',root/'profiles/corporate-connector/ipc/agent.sock']
+        # A 19-character role name is the longest allowed (environment-config.py ROLE_NAME).
+        endpoints=[root/'broker.sock',root/'profiles'/('r'*19)/'ipc/agent.sock']
         if any(len(str(path).encode('utf-8'))>=108 for path in endpoints):
             raise ValueError('Project name makes a Unix socket path too long; use rename-project to choose a shorter base before archiving, or deploy under a shorter home path')
     return name

@@ -4,7 +4,6 @@ import argparse, importlib.util, json, os, pathlib, re, sqlite3, subprocess, sys
 INSTALL = pathlib.Path(__file__).resolve().parents[1]
 ACCOUNT_HOME = INSTALL.parent
 PROJECTS = ACCOUNT_HOME/'projects'
-ROLES = ['orchestrator','builder','investigator','challenger','summarizer','observer','private-connector','corporate-connector']
 PROJECT_ACTIONS = ['create-project','start','stop','restart','status','watch','attach','launch',
                    'apply-prompts','refresh-observer','deliver-observer-report','preflight',
                    'launch-all','stop-containers','destroy','archive','unarchive','rename-project']
@@ -22,12 +21,12 @@ Environment and discovery:
 Projects:
   apply-prompts NAME                 Render project instructions; effective on next launch.
   archive NAME                       Stop if running and retain full content/config; always use NAME-ddmmyyhhmm.
-  attach NAME ROLE                   Attach the role's native tmux session; Ctrl-B D detaches.
+  attach NAME ROLE                   Attach the role's native tmux session (the lead: first role); Ctrl-B D detaches.
   create-project NAME                Create project directories, prompts, configs and database.
   deliver-observer-report NAME       Disabled: private evaluations are operator-only.
   destroy NAME                       Stop if running, remove its containers, then delete project/config.
   launch NAME ROLE                   Launch one role after checking project authentication.
-  launch-all NAME                    Launch all eight native role sessions after preflight.
+  launch-all NAME                    Launch all configured native role sessions after preflight.
   preflight NAME                     Validate enabled role assignments and saved authentication.
   refresh-observer NAME              Update the private observer's discussion snapshot.
   rename-project OLD NEW             Stop OLD, rename identity/config; preserve enablement, leave stopped.
@@ -40,8 +39,9 @@ Projects:
   watch [OPTIONS] NAME [OPTIONS]    Last 50 then exit; -NUMBER, -f or -NUMBERf; options either side.
 
 NAME: 1-40 lowercase letters/digits, underscores or hyphens; start with a letter/digit.
-ROLE: orchestrator, builder, investigator, challenger, summarizer, observer,
-      private-connector or corporate-connector.
+ROLE: a role of projects/NAME/project.NAME.config (JSON, "roles": name -> profile).
+      The first role is the lead; summarizer and observer are hidden report roles.
+      Change roles only while the project is stopped.
 Account profile listing uses setup --list; project listing uses --list.
 Archive: always NAME-ddmmyyhhmm (local 24-hour time); collisions fail before stopping.
 An existing exact-name archive requires team rename-project OLD NEW first.
@@ -65,20 +65,31 @@ def diagnostics():
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     return module
 
+def container_roles(name):
+    """Roles that can own containers (a profile directory exists), including roles
+    removed from the config; stop and cleanup paths use these."""
+    return settings().role_directories(project_path(name))
+
 def configure_roles(name):
-    module=settings();mapping=module.assignments(ACCOUNT_HOME,name)
-    path=project_path(name)
-    for role,account in mapping.items():
-        p=path/'profiles'/role;cfg=json.loads((p/'profile.json').read_text())
-        vendor=module.PROFILES[account]['vendor']
-        if role in ['summarizer','observer'] and vendor!='claude':raise ValueError('Private readers currently require a Claude profile; no assignment was changed')
-        c='acp-'+name+'-'+role
+    """Apply the project config to the role profiles; changes need a stopped role."""
+    module=settings();roles=module.assignments(ACCOUNT_HOME,name)
+    path=project_path(name);config=module.paths(ACCOUNT_HOME).project_config(name)
+    module.ensure_profiles(path,roles)
+    configured=[role.name for role in roles]
+    for role in container_roles(name):
+        if role not in configured and project_container_state(name,role):
+            raise ValueError('Role '+role+' is no longer in '+str(config)+' but its container runs: stop '+name+' first (team stop '+name+'); active container was preserved')
+    for role in roles:
+        cfg=json.loads((path/'profiles'/role.name/'profile.json').read_text())
+        c='acp-'+name+'-'+role.name
         existing=subprocess.run(['podman','inspect','--format','{{.State.Running}}',c],capture_output=True,text=True)
-        if existing.returncode==0 and existing.stdout.strip()=='true' and cfg.get('account_profile')!=account:
-            raise ValueError('Account change pending: stop '+name+' before changing '+role+'; active container was preserved')
-    reconcile_broker_types(path,{role:module.PROFILES[account]['vendor'] for role,account in mapping.items()})
-    for role,account in mapping.items():
-        p=path/'profiles'/role;cfg=json.loads((p/'profile.json').read_text())
+        changed=cfg.get('account_profile')!=role.profile or cfg.get('visible',role.visible)!=role.visible
+        if existing.returncode==0 and existing.stdout.strip()=='true' and changed:
+            raise ValueError('Role change pending in '+str(config)+': stop '+name+' before changing '+role.name+'; active container was preserved')
+    reconcile_broker_types(path,{role.name:module.PROFILES[role.profile]['vendor'] for role in roles if role.visible})
+    for role in roles:
+        account=role.profile
+        p=path/'profiles'/role.name;cfg=json.loads((p/'profile.json').read_text())
         base=p/'accounts'/account
         # Preserve the original profile's native state once, only within its original boundary.
         old=cfg.get('auth_directory',{'claude':'claude-work','codex':'codex-priv','gemini':'gemini-work','mistral':'mistral-priv'}[cfg['flavour']])
@@ -89,7 +100,7 @@ def configure_roles(name):
             if not destination.exists() and not cfg.get('account_profile') and account==old and (p/kind).exists():
                 (p/kind).rename(destination)
             else:destination.mkdir(mode=0o700,exist_ok=True)
-        cfg.update(account_profile=account,auth_directory=account,flavour=module.PROFILES[account]['vendor'])
+        cfg.update(account_profile=account,auth_directory=account,flavour=module.PROFILES[account]['vendor'],visible=role.visible)
         module.atomic(p/'profile.json',cfg)
 
 
@@ -103,7 +114,7 @@ def reconcile_broker_types(path,vendors):
         changes={role:vendor for role,vendor in vendors.items() if role in current and current[role]!=vendor}
         if not changes:return
         verify_no_project_listener(path)
-        if any(container_phase(path.name,role) in ['running','paused','stopping'] for role in ROLES):
+        if any(container_phase(path.name,role) in ['running','paused','stopping'] for role in settings().role_directories(path)):
             raise ValueError('Stop the project before changing native agent types; broker metadata was preserved')
         for role,vendor in changes.items():
             db.execute('UPDATE agents SET cli_kind=? WHERE name=? AND removed_at IS NULL',(vendor,role))
@@ -153,7 +164,7 @@ def pending_project_stop(name):
         if fields[1] in units and fields[2] in ['stop','restart','try-restart']:
             return True
     if any(service_state(unit)['ActiveState']=='deactivating' for unit in units):return True
-    return any(container_phase(name,role) in ['stopping','removing'] for role in ROLES)
+    return any(container_phase(name,role) in ['stopping','removing'] for role in container_roles(name))
 
 
 def container_phase(name,role):
@@ -173,7 +184,7 @@ def container_phase(name,role):
 def wait_project_stopped(name,deadline):
     while True:
         states = [service_state(unit)['ActiveState'] for unit in project_units(name)]
-        phases = [container_phase(name,role) for role in ROLES]
+        phases = [container_phase(name,role) for role in container_roles(name)]
         stopped = all(state in ['inactive','failed'] for state in states)
         stopped = stopped and not any(phase in ['running','paused','stopping','removing'] for phase in phases)
         if stopped and not pending_project_stop(name):
@@ -198,11 +209,11 @@ def control_command(command,deadline):
 
 def stop_project(name,deadline):
     # Refuse an ambiguous conversation before asking systemd to tear down services.
-    if any(container_phase(name,role)=='running' for role in ROLES):
+    if any(container_phase(name,role)=='running' for role in container_roles(name)):
         load(name).capture_sessions()
     # A target stop alone can complete before PartOf-dependent service stops.
     control_command(['systemctl','--user','stop',*project_units(name)],deadline)
-    orphaned = ['acp-'+name+'-'+role for role in ROLES if container_phase(name,role) in ['running','paused']]
+    orphaned = ['acp-'+name+'-'+role for role in container_roles(name) if container_phase(name,role) in ['running','paused']]
     if orphaned:
         control_command(['podman','stop','--time','10',*orphaned],deadline)
     wait_project_stopped(name,deadline)
@@ -222,23 +233,19 @@ def create(name):
     if path.exists():raise ValueError('Project already exists; prompts and state were not overwritten')
     PROJECTS.mkdir(mode=0o700,exist_ok=True);path.mkdir(mode=0o700)
     (path/'workspace').mkdir(mode=0o700)
+    # The config (default team) comes first: it defines the roles of everything below.
+    settings().project(ACCOUNT_HOME,name,create=True)
     core=load(name)
     prompts=core.project_prompt_template((paths(ACCOUNT_HOME).template).read_text())
     (path/'assistant-prompt.md').write_text(prompts)
-    for role in ROLES:
-        p=path/'profiles'/role
-        for directory in ['home','workspace','ipc','reports']:(p/directory).mkdir(mode=0o700,parents=True,exist_ok=True)
-        source=INSTALL/'profiles'/role/'profile.json'
-        (p/'profile.json').write_bytes(source.read_bytes())
-    core.apply_prompts()
-    settings().project(ACCOUNT_HOME,name,create=True)
+    core.apply_prompts()  # also creates the role profile directories
     # The actual stock broker opens/migrates the SQLite database, not a guessed schema.
     env=user_env();env['ASSISTANT_PROJECT']=name;env['PATH']=str(INSTALL/'routing')+':'+env.get('PATH','/usr/bin:/bin')
     with (path/'initialize.log').open('w') as logfile:
         broker=subprocess.Popen([str(core.BIN),'broker','--socket',str(core.ADMIN),'--db',str(path/'db.sqlite'),'--session',name],env=env,stdout=logfile,stderr=logfile)
         try:
             core.initialize()
-            for role in ROLES:core.prepare_native_startup(role)
+            for role in core.ALL:core.prepare_native_startup(role)
             with sqlite3.connect(path/'db.sqlite') as db:
                 tables={r[0] for r in db.execute("select name from sqlite_master where type='table'")}
                 if not {'agents','messages','asks','replies'}<=tables:raise ValueError('Stock broker schema initialization incomplete')
@@ -249,12 +256,14 @@ def create(name):
             except subprocess.TimeoutExpired:broker.kill();broker.wait()
     core.ADMIN.unlink(missing_ok=True)
     (path/'initialized').touch()
-    print('Created project '+name+' with stock SQLite schema, eight isolated profiles and editable assistant-prompt.md; no models or containers started.')
+    config=paths(ACCOUNT_HOME).project_config(name)
+    print('Created project '+name+' with roles '+', '.join(core.ALL)+' (lead: '+core.LEAD+'), stock SQLite schema and editable assistant-prompt.md; '
+          'roles and profiles: '+str(config)+' (edit while stopped). No models or containers started.')
 
 def required_auth(name):
     configure_roles(name)
     core=load(name);missing=[]
-    for role in ROLES:
+    for role in core.ALL:
         cfg=json.loads((core.PROFILES/role/'profile.json').read_text());flavour=cfg['flavour']
         boundary=cfg.get('auth_directory',{'claude':'claude-work','codex':'codex-priv','gemini':'gemini-work','mistral':'mistral-priv'}[flavour])
         relative={'claude':'.claude/.credentials.json','codex':'.codex/auth.json','gemini':'.gemini/oauth_creds.json','mistral':'.vibe/.env'}[flavour]
@@ -296,6 +305,9 @@ def required_auth(name):
         except (OSError,ValueError,TypeError):valid=False
         if not valid and boundary not in missing:missing.append(boundary)
     if missing:raise ValueError('Authentication required before starting ANY project service: '+', '.join('cd '+str(paths(ACCOUNT_HOME).model(b))+' && ./login' for b in missing))
+    # Roles and prompt sections must match before any service starts.
+    prompt=project_path(name)/'assistant-prompt.md'
+    core.prompt_sections(prompt.read_text(),core.ALL,prompt)
     return core
 
 def verify_project(name):
@@ -338,7 +350,7 @@ def project_summary(name):
         if 'activating' in states:return 'starting'
         if states[0]=='active':return 'running'
         if any(state in ['active','reloading'] for state in states):return 'partial'
-        if any(project_container_state(name,role) for role in ROLES):return 'partial'
+        if any(project_container_state(name,role) for role in container_roles(name)):return 'partial'
         return 'stopped'
     except (ValueError,OSError,subprocess.CalledProcessError):
         return 'unknown'
@@ -372,22 +384,21 @@ def list_projects():
 def launch_all(name):
     core=required_auth(name)
     # Validate all saved conversations before launching the first native harness.
-    for role in ROLES:core.session_arguments(role)
+    for role in core.ALL:core.session_arguments(role)
     # Credential seeding is selective; container commands do not inherit host API-key variables.
-    for role in ROLES:
-        cfg=json.loads((core.PROFILES/role/'profile.json').read_text())
-        core.seed_auth(role)
+    for role in core.ALL:core.seed_auth(role)
     core.apply_prompts()
-    for role in ROLES:
+    for role in core.ALL:
         core.launch(role);(core.PROFILES/role/'launched').touch()
-    print('Eight native sessions started; saved conversations resumed where available. No initial task prompt sent; native approvals remain enabled.')
+    print(str(len(core.ALL))+' native sessions started; saved conversations resumed where available. No initial task prompt sent; native approvals remain enabled.')
 
 def stop_containers(name):
     core=load(name)
     core.capture_sessions()
-    existing=[core.container(role) for role in ROLES if subprocess.run(['podman','container','exists',core.container(role)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0]
+    roles=core.present_roles()
+    existing=[core.container(role) for role in roles if subprocess.run(['podman','container','exists',core.container(role)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0]
     if existing:core.run(['podman','stop','--time','10',*existing],stdout=subprocess.DEVNULL)
-    for role in ROLES:(core.PROFILES/role/'launched').unlink(missing_ok=True)
+    for role in roles:(core.PROFILES/role/'launched').unlink(missing_ok=True)
 
 ARCHIVE_METADATA='.assistant-archive.json'
 
@@ -447,7 +458,7 @@ def project_container_state(name, role):
     return state.stdout.strip()=='true'
 
 def verify_no_project_listener(path):
-    endpoints=[path/'broker.sock']+[path/'profiles'/role/'ipc/agent.sock' for role in ROLES]
+    endpoints=[path/'broker.sock']+[path/'profiles'/role/'ipc/agent.sock' for role in settings().role_directories(path)]
     for endpoint in endpoints:
         if endpoint.is_symlink() or endpoint.parent.is_symlink():
             raise ValueError('Project socket paths must not be symlinks')
@@ -471,12 +482,13 @@ def quiesce_project(name, path):
             args=['systemctl','--user','disable']
             if state['UnitFileState']=='enabled-runtime':args.append('--runtime')
             subprocess.run(args+[unit],env=user_env(),check=True)
-    containers=['acp-'+name+'-'+role for role in ROLES if project_container_state(name,role)]
+    roles=settings().role_directories(path)
+    containers=['acp-'+name+'-'+role for role in roles if project_container_state(name,role)]
     if containers:subprocess.run(['podman','stop','--time','10',*containers],check=True,stdout=subprocess.DEVNULL)
     if any(service_state(unit)['ActiveState'] not in ['inactive','failed'] for unit in units):
         raise ValueError('Project services did not stop; project files were preserved')
     remaining=[]
-    for role in ROLES:
+    for role in roles:
         state=project_container_state(name,role)
         if state is True:raise ValueError('Project containers did not stop; project files were preserved')
         if state is False:remaining.append('acp-'+name+'-'+role)
@@ -601,11 +613,14 @@ def role_model_metadata(core, role):
 def status(name):
     core=load(name)
     print('Project '+name+': '+project_summary(name))
-    for role in ROLES:
+    for role in core.present_roles():
         found=subprocess.run(['podman','inspect','--format','{{.State.Status}}',core.container(role)],capture_output=True,text=True)
         state=found.stdout.strip() if found.returncode==0 else 'not created'
-        profile,model=role_model_metadata(core,role)
-        print(role+': '+state+' / '+profile+' / model: '+model+(' / native launch requested' if (core.PROFILES/role/'launched').exists() else ''))
+        if role not in core.ALL:
+            print(role+': '+state+' / not in project config (removed role; its files are kept)');continue
+        kind=' (lead)' if role==core.LEAD else ' (report)' if role in core.READERS else ' (hidden)' if role not in core.VISIBLE else ''
+        profile,model=role_model_metadata(core,role) if (core.PROFILES/role/'profile.json').is_file() else ('not prepared','unknown')
+        print(role+kind+': '+state+' / '+profile+' / model: '+model+(' / native launch requested' if (core.PROFILES/role/'launched').exists() else ''))
 
 def unarchive(archive):
     spec=importlib.util.spec_from_file_location('project_unarchive',INSTALL/'routing/unarchive-project.py')
@@ -651,8 +666,8 @@ def main():
         limit,follow=core.watch_history_limit(options)
         verify_project(name)
         core.watch(limit=limit,follow=follow);return
-    p=argparse.ArgumentParser();p.add_argument('action',choices=PROJECT_ACTIONS);p.add_argument('project');p.add_argument('role',nargs='?',choices=ROLES);a=p.parse_args()
-    if a.action in ['destroy','archive','unarchive'] and a.role:p.error(a.action+' takes exactly NAME')
+    p=argparse.ArgumentParser();p.add_argument('action',choices=PROJECT_ACTIONS);p.add_argument('project');p.add_argument('role',nargs='?');a=p.parse_args()
+    if a.role and a.action not in ['attach','launch']:p.error(a.action+' takes exactly NAME')
     if a.action=='create-project':create(a.project);return
     if a.action=='unarchive':unarchive(a.project);return
     verify_project(a.project)
@@ -672,6 +687,8 @@ def main():
         elif a.action=='deliver-observer-report':core.deliver_observer_report()
         elif a.action in ['attach','launch']:
             if not a.role:p.error('ROLE required')
+            if a.role not in core.ALL:
+                raise ValueError('Unknown role '+a.role+' for project '+a.project+'; roles: '+', '.join(core.ALL)+' (lead: '+core.LEAD+')')
             if a.action=='launch':required_auth(a.project);core.launch(a.role);(core.PROFILES/a.role/'launched').touch()
             else:attach_role(a.project,a.role,core)
 

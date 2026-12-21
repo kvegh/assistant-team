@@ -5,7 +5,7 @@ import pathlib
 
 def rendered_paths(framework,path):
     paths=[]
-    for role in framework.ROLES:
+    for role in framework.settings().role_directories(path):
         profile=path/'profiles'/role
         definition=profile/'profile.json'
         if definition.is_symlink() or not definition.is_file():
@@ -39,11 +39,10 @@ def restore_rendered(records):
 def rebase(framework,name,old_name=None):
     config=framework.paths(framework.ACCOUNT_HOME).project_config(name)
     if config.is_symlink() or not config.is_file():raise ValueError('Restored configuration must be regular')
-    data=json.loads(config.read_text())
-    if not isinstance(data,dict) or set(data)!={'version','project','roles'} or data['version']!=1 or data['project'] not in [name,old_name] or not isinstance(data['roles'],dict) or set(data['roles'])!=set(framework.ROLES):
-        raise ValueError('Restored project configuration has invalid identity or role assignments')
-    if any(v is not None and (not isinstance(v,str) or v not in framework.settings().PROFILES) for v in data['roles'].values()):
-        raise ValueError('Unsupported restored role account assignment')
+    settings=framework.settings();data=settings.read_config(config)
+    # The embedded identity may still be the old name; roles and profiles are validated as usual.
+    expected=data.get('project') if isinstance(data,dict) and data.get('project') in [name,old_name] else name
+    settings.validate_config(data,config,expected)
     data['project']=name
     framework.settings().atomic(config,data)
     rendered_paths(framework,framework.project_path(name))

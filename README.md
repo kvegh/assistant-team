@@ -3,17 +3,26 @@
 A team of native AI coding CLIs that work together on one RHEL VM: Claude
 Code, Codex, Gemini CLI, Mistral Vibe and Antigravity, connected by the
 upstream [Agents Connector](https://github.com/Aldenysq/agents-connector)
-broker. The operator gives the orchestrator a goal and watches the team
-(orchestrator, builder, investigator, challenger) discuss and implement it;
-hidden roles (summarizer, observer, private and corporate connector) write
-operator-only reports and bridge accounts.
+broker. Each project (team) defines its own roles (1–12) in a JSON config.
+The operator gives the lead (the first role) a goal and watches the visible
+roles discuss and implement it; the optional hidden roles summarizer and
+observer write operator-only reports.
 
 This repository is public: Ansible code with generic defaults and the
 application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.2.1 (2026-12-21 CET)
+## Current state — 2.3.0 (2026-12-21 CET)
+
+Source **2.3.0** adds **flexible roles** (application feature): every project
+has its own ordered roles in `projects/<name>/project.<name>.config`; the
+first role is the lead. Implemented in source and checked locally (Python
+compile, pure-Python checks, Ansible syntax check). **Not yet deployed**; the
+extended functional test has not run. Details below ("Roles") and in
+[docs/flexible-roles-design.md](docs/flexible-roles-design.md).
+
+### Earlier state — 2.2.1
 
 Source **2.2.0** installs onto an **existing** VM. AutoDeploy owns the VM;
 this project no longer creates, shuts down or retires it. The former
@@ -44,11 +53,32 @@ receipt task from the functional test.
   `build-info.json`) because 2.2.0 → 2.2.1. A run without a version change
   is expected to report only the three role changes.
 
-## Next feature — flexible roles (design)
+## Roles
 
-Teams with their own roles and up to 12 workers: agreed direction and open
-points in [docs/flexible-roles-design.md](docs/flexible-roles-design.md).
-Not implemented; the application still requires the eight fixed roles.
+```json
+{"version": 2, "project": "demo",
+ "roles": {"lead": "claude-work", "builder": "codex-work", "reviewer": "gemini-work",
+           "summarizer": "claude-work", "observer": "claude-work"}}
+```
+
+- `roles` maps role name to login profile, in order; 1 to 12 roles. The first
+  role is the **lead**: it receives the goal, routes and bounds the work.
+- `summarizer` and `observer` are reserved, optional hidden report roles
+  (Claude profile required).
+- Every other role is a visible worker. `{"profile": "...", "visible": false}`
+  makes a hidden worker (shared workspace, not in the discussion).
+- Role names: lowercase letters, digits and inner hyphens, at most 19
+  characters, unique. Profiles: the eight installed ones, enabled in
+  `conf/environment.conf`.
+- Each role needs its `[Role: Name]` section in `assistant-prompt.md`.
+- Change roles only while the project is stopped; `team start` refuses while
+  a changed or removed role still runs.
+- `team create-project` writes the default team above. Version 1 configs (the
+  former eight fixed roles) keep working unchanged, with `orchestrator` as
+  lead; the two former connector roles (placeholders without tools) are
+  skipped, and their prompt sections are ignored.
+- Open (proposal only): a shared login per account profile, so that several
+  roles can use one rotating login (Codex). See the design document.
 
 ## Architecture
 
@@ -62,25 +92,24 @@ Not implemented; the application still requires the eight fixed roles.
   Antigravity runs in the Gemini image.
 - **Application** (`app/`, deployed unchanged to `~ac-agents/ac-agents/`):
   the `team` command (`connector-team.py`, `project-team.py`), the
-  container hooks, the login helpers. Each project gets eight containers
-  started by systemd user units.
+  container hooks, the login helpers. Each project gets one container per
+  role, started by systemd user units.
 - **Login profiles**: eight directories in `model-environments/`
   (claude, codex, gemini, mistral × work, priv), each with a host copy of its
   CLI and `./login`. claude-work and gemini-work use Vertex AI: the
   deployment writes their project, region and models (`.vertex.json`) and
   installs the Google Cloud CLI for the Google login.
-- **Roster**: each role uses one profile (private configuration). A profile
-  without a role is "tbd": installed, can log in, no container.
+- **Roles**: per project in its config (see "Roles"); not part of the
+  deployment configuration.
 
 ### Application boundaries
 
-The eight role names are fixed in `app/routing/connector-team.py`. The private
-CaC maps those roles to account profiles; new projects copy that setup.
-New role names or a changed roster of an existing project are application
-work. Summarizer and observer write operator-only reports. The connector
-prompts say that no real connector tools or account credentials are
-configured. Subscription exhaustion pauses work without paid API fallback.
-A saved login does not prove model entitlement.
+Roles and their profiles are project data, edited by the operator. The
+application writes each role's profile directory from the project config.
+Summarizer and observer write operator-only reports. Subscription exhaustion
+pauses work without paid API fallback. A saved login does not prove model
+entitlement. Two roles that use the same rotating account login (Codex) can
+invalidate each other's copy (see the design document).
 
 ## Repository layout
 
@@ -110,7 +139,7 @@ deployer. All steps run on the target AAP (v49).
    job template **"Deploy Assistant Team"**, runs `playbooks/deploy.yml`:
    it installs or converges the assistant team, restores the saved logins
    (best effort) and runs the functional test. The job log ends with the
-   login report per profile and the roster, then the test result.
+   login report per profile, then the test result.
 
 Rerun "Deploy Assistant Team" (or the deployer) to converge the installation.
 The job uses the existing Base credential "AutoDeploy - Hypervisor SSH" (the
@@ -128,11 +157,14 @@ As the runtime account on the VM (`sudo -iu ac-agents`; `team` is
 `~/ac-agents/bin/team`; guide on the VM: `~/ac-agents/README.md`):
 
 1. Logins: `~/ac-agents/bin/team setup --list` shows the saved ones; log in
-   the missing profiles of the roster with `./login` in
+   the missing profiles that the project's roles use with `./login` in
    `~/ac-agents/model-environments/<profile>/`.
-2. `team create-project demo`, write the goal under `[Project]` in
-   `~/ac-agents/projects/demo/assistant-prompt.md`.
-3. `team start demo`, `team attach demo orchestrator` (Ctrl-B D detaches),
+2. `team create-project demo`; optionally edit the roles in
+   `~/ac-agents/projects/demo/project.demo.config` (with a matching
+   `[Role: Name]` section each); write the goal under `[Project]` in
+   `~/ac-agents/projects/demo/assistant-prompt.md`. The default team uses
+   codex-work, which has no saved login on v49 yet.
+3. `team start demo`, `team attach demo lead` (Ctrl-B D detaches),
    `team watch -f demo` for the discussion, `team status demo`.
 4. Read the reports in `projects/demo/operator-reports/`, `team stop demo`.
 
@@ -145,12 +177,15 @@ run and job template "Assistant Team - Functional Test".
   variable `assistant_team_user`; the machine credential.
 - Command (by hand): `ansible-playbook -i <inventory> playbooks/functional-test.yml`.
 - Expected: `team --help` lists the project commands; `team setup --list`
-  shows all eight profiles installed; `validate_projects.py` creates two
-  disposable projects with dummy harnesses, starts eight containers each,
-  checks shared and private mounts, broker messages, the live stream, the
-  summarizer report and stop/restart isolation, then removes them. No logins
-  and no model calls; a saved login is not tested. Pass/fail is the job
-  status.
+  shows all eight profiles installed; `validate_projects.py` checks that a
+  broken config names its file and that a version 1 config is read with
+  orchestrator as lead (without starting it), then creates two disposable
+  projects with dummy harnesses — the default team and a custom roster with a
+  hidden worker — starts one container per role, checks broker registration
+  of the visible roles, the roster text, shared and private mounts, broker
+  messages, the live stream, the summarizer report and stop/restart
+  isolation, then removes them. No logins and no model calls; a saved login
+  is not tested. Pass/fail is the job status.
 
 ## Configuration (private repository)
 
@@ -158,8 +193,9 @@ run and job template "Assistant Team - Functional Test".
 deployer):
 
 - host `assistant-team` in inventory "Assistant Team": `ansible_host`,
-  `assistant_team_user`, `assistant_team_roles` (roster),
-  `assistant_team_vertex_settings` (region and models), `assistant_team_gcloud`;
+  `assistant_team_user`, `assistant_team_vertex_settings` (region and models),
+  `assistant_team_gcloud`. `assistant_team_roles` is no longer used (2.3.0)
+  and can be removed;
 - credential "Assistant Team inputs" (custom type, extra variables):
   `assistant_team_vertex_project` and `assistant_team_saved_logins`, filled
   from `env_variables.yml` (inline vault, vault ID cac:

@@ -43,13 +43,11 @@
     label: "{{ item.name }}"
   register: assistant_team_login_state
 
-- name: Report the logins and the role of each profile
+- name: Report the logins of the profiles
   ansible.builtin.debug:
     msg:
       logged_in: "{{ assistant_team_login_state.results | selectattr('stat.exists') | map(attribute='item.name') | list }}"
       missing_login: "{{ assistant_team_login_state.results | rejectattr('stat.exists') | map(attribute='item.name') | list }}"
-      roles: "{{ dict(assistant_team_roles | map(attribute='name') | zip(assistant_team_roles | map(attribute='profile'))) }}"
-      tbd: "{{ assistant_team_profiles | map(attribute='name') | difference(assistant_team_roles | map(attribute='profile')) }}"
       note: >-
         A saved login is not proof of model access. Missing: log in as {{ assistant_team_user }} with
-        {{ assistant_team_models }}/<profile>/login. tbd profiles have no role: installed, no container.
+        {{ assistant_team_models }}/<profile>/login. Each project's config decides which profiles its roles use.

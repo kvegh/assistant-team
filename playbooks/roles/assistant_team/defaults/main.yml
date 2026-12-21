@@ -7,13 +7,9 @@
 # the rootless containers.
 assistant_team_user: ac-agents
 
-# Team roster: the application's eight roles, each with the login profile it
-# uses. Required, no default (the composition is configuration). Example:
-#   - {name: orchestrator, profile: claude-work, visible: true}
-# Rendered into agent-connector/profiles/<role>/profile.json, which the team
-# command copies into every new project. Profiles no role uses are installed
-# and can log in, but get no container ("tbd").
-# assistant_team_roles: []
+# Roles are not deployment configuration (since 2.3.0): every project has its
+# own roles in projects/<name>/project.<name>.config; `team create-project`
+# writes the default team (lead, builder, reviewer, summarizer, observer).
 
 # Vertex AI settings of the work profiles claude-work and gemini-work, written
 # to their .vertex.json (the values the interactive login would ask for).

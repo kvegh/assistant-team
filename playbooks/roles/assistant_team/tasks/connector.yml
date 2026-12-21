@@ -1,7 +1,9 @@
 ---
 # The upstream Agents Connector broker and the team application (app/), the
-# roster, the editable prompt template and the systemd user units that run a
-# project. Nothing is started: projects are created and started with `team`.
+# editable prompt template and the systemd user units that run a project.
+# Nothing is started: projects are created and started with `team`. Each
+# project's roles come from its own project.<name>.config (the application
+# writes a default team on `team create-project`).
 
 - name: Download the Agents Connector release
   ansible.builtin.get_url:
@@ -104,32 +106,14 @@
       {{ lookup('ansible.builtin.pipe', 'git -C ' ~ (assistant_team_app | dirname | quote) ~ ' rev-parse HEAD', errors='ignore')
          | default('unknown', true) }}
 
-# The roster: one profile directory per role. `team create-project` copies
-# profile.json into the project; the project's assignment
-# (project.<name>.config) then decides the account per role.
-- name: Create the role directories
+# Before 2.3.0 the deployment rendered a fixed roster here, which new projects
+# copied. The application now writes each role's profile.json from the project
+# config itself, so the old roster directory is removed. It holds only
+# generated role definitions, no logins or project data.
+- name: Remove the former deployment roster
   ansible.builtin.file:
-    path: "{{ assistant_team_connector }}/profiles/{{ item.0.name }}/{{ item.1 }}"
-    state: directory
-    owner: "{{ assistant_team_user }}"
-    group: "{{ assistant_team_user }}"
-    mode: "0700"
-  loop: "{{ assistant_team_roles | product(['', 'home', 'workspace', 'ipc', 'reports']) | list }}"
-  loop_control:
-    label: "{{ item.0.name }}/{{ item.1 }}"
-
-- name: Write the role definitions
-  ansible.builtin.copy:
-    content: >-
-      {{ {'name': item.name, 'flavour': item.profile.split('-') | first, 'visible': item.visible,
-          'auth_directory': item.profile} | to_nice_json }}
-    dest: "{{ assistant_team_connector }}/profiles/{{ item.name }}/profile.json"
-    owner: "{{ assistant_team_user }}"
-    group: "{{ assistant_team_user }}"
-    mode: "0600"
-  loop: "{{ assistant_team_roles }}"
-  loop_control:
-    label: "{{ item.name }}: {{ item.profile }}"
+    path: "{{ assistant_team_connector }}/profiles"
+    state: absent
 
 # All eight profiles enabled: every one is installed and can log in. Seeded
 # once; `team setup` changes it afterwards.
@@ -144,19 +128,20 @@
     mode: "0600"
     force: false
 
-# One [Role: ...] section per role with the starter prompt of app/prompts/.
-# Seeded once: the operator edits it; new projects copy it.
+# One [Role: ...] starter section per file in app/prompts/ (role name = file
+# name). Seeded once: the operator edits it. A new project gets one section
+# per configured role: the starter of the same name, else a placeholder.
 - name: Seed the editable prompt template
   ansible.builtin.copy:
     content: |
-      # Edit the body under each [Role: Name] section; # lines are comments.
+      # Starter text per role name for new projects; # lines are comments.
       # Examples below are inactive. Write instructions below them or remove '# Example:'.
       # Working containers receive only their own active section.
 
-      {% for role in assistant_team_roles %}
-      [Role: {{ role.name | replace('-', ' ') | title }}]
+      {% for file in query('ansible.builtin.fileglob', assistant_team_app ~ '/prompts/*.md') | sort %}
+      [Role: {{ file | basename | splitext | first | replace('-', ' ') | title }}]
 
-      {{ lookup('ansible.builtin.file', assistant_team_app ~ '/prompts/' ~ role.name ~ '.md') }}
+      {{ lookup('ansible.builtin.file', file) }}
 
       {% endfor %}
     dest: "{{ assistant_team_root }}/conf/templates/assistant.prompt.md.template"

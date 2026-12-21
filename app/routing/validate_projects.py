@@ -6,6 +6,14 @@ ACCOUNT_HOME=ROOT.parent
 TEAM=ACCOUNT_HOME/'bin/team'
 UNIT_DIR=pathlib.Path(pwd.getpwuid(os.getuid()).pw_dir)/'.config/systemd/user'
 NAMES=['offline-a-'+uuid.uuid4().hex[:8],'offline-b-'+uuid.uuid4().hex[:8]]
+# A: default team of create-project. B: custom roster with a hidden worker.
+# V1: version 1 config (eight fixed roles), checked without starting containers.
+V1_NAME='offline-v1-'+uuid.uuid4().hex[:8]
+DEFAULT_ROLES=['lead','builder','reviewer','summarizer','observer']
+CUSTOM={'architect':'claude-work','coder':'codex-work','security':{'profile':'gemini-work'},
+        'scribe':{'profile':'claude-work','visible':False},'summarizer':'claude-work','observer':'claude-work'}
+V1_ROLES=['orchestrator','builder','investigator','challenger','summarizer','observer','private-connector','corporate-connector']
+CONTAINERS={NAMES[0]:len(DEFAULT_ROLES),NAMES[1]:len(CUSTOM)}
 ENV=os.environ.copy();ENV['XDG_RUNTIME_DIR']='/run/user/'+str(os.getuid());ENV['DBUS_SESSION_BUS_ADDRESS']='unix:path='+ENV['XDG_RUNTIME_DIR']+'/bus'
 def run(args,**kw):return subprocess.run([str(a) for a in args],env=ENV,check=True,**kw)
 def rpc(name,obj):
@@ -24,21 +32,45 @@ def wait_state(name,running):
  while time.monotonic()<deadline:
   result=subprocess.run(['podman','ps','--all','--format','{{.Names}} {{.State}}'],env=ENV,capture_output=True,text=True,check=True)
   found=[line for line in result.stdout.splitlines() if line.startswith('acp-'+name+'-')]
-  if len(found)==8 and all((' running' in line)==running for line in found):return
+  if len(found)==CONTAINERS[name] and all((' running' in line)==running for line in found):return
   time.sleep(.2)
- raise AssertionError('Eight project containers did not reach expected state')
+ raise AssertionError(str(CONTAINERS[name])+' containers of '+name+' did not reach expected state')
+def config_path(name):return ACCOUNT_HOME/'projects'/name/('project.'+name+'.config')
+def write_custom_roster(name):
+ """Replace the default team before the first start (roles change only while stopped)."""
+ config_path(name).write_text(json.dumps({'version':2,'project':name,'roles':CUSTOM}))
+ sections=''.join('[Role: '+role.title()+']\nOffline '+role+' check.\n\n' for role in CUSTOM)
+ (ACCOUNT_HOME/'projects'/name/'assistant-prompt.md').write_text('[Project]\nOffline custom roster check.\n\n'+sections)
+def check_version1(name):
+ """Error messages name the config file; a version 1 file is read with orchestrator as lead, unchanged."""
+ run([TEAM,'create-project',name],stdout=subprocess.DEVNULL)
+ path=ACCOUNT_HOME/'projects'/name
+ config_path(name).write_text('{"version": 2, "project": "'+name+'", "roles": {"lead": "claude-work",}}')
+ broken=subprocess.run([TEAM,'status',name],env=ENV,capture_output=True,text=True)
+ assert broken.returncode!=0 and str(config_path(name)) in broken.stderr and 'invalid JSON' in broken.stderr,broken.stderr
+ config_path(name).write_text(json.dumps({'version':1,'project':name,'roles':{role:'claude-work' for role in V1_ROLES}}))
+ (path/'assistant-prompt.md').write_text('Offline version 1 check.\n\n'+''.join('# Role: '+role+'\nOffline '+role+'.\n\n' for role in V1_ROLES))
+ original=config_path(name).read_bytes()
+ run([TEAM,'apply-prompts',name],stdout=subprocess.DEVNULL)
+ lead=(path/'profiles/orchestrator/workspace/CLAUDE.md').read_text();assert 'orchestrator (lead)' in lead and 'private-connector' not in lead
+ assert not (path/'profiles/private-connector').exists(),'version 1 connector roles must be skipped'
+ state=subprocess.run([TEAM,'status',name],env=ENV,capture_output=True,text=True,check=True).stdout.splitlines()
+ assert state[1].startswith('orchestrator (lead):') and any(line.startswith('reviewer: not created / not in project config') for line in state),state
+ assert config_path(name).read_bytes()==original
 def main():
  baseline=subprocess.check_output(['podman','ps','--format','{{.Names}}'],env=ENV,text=True)
  made=[];dropins=[];watcher=None;sandbox=None
  try:
+  made.append(V1_NAME);check_version1(V1_NAME)
   for name in NAMES:
    run([TEAM,'create-project',name],stdout=subprocess.DEVNULL);made.append(name)
    path=ACCOUNT_HOME/'projects'/name
    with sqlite3.connect(path/'db.sqlite') as db:
-    assert db.execute('select count(*) from agents where removed_at IS NULL').fetchone()[0]==4
+    assert db.execute('select count(*) from agents where removed_at IS NULL').fetchone()[0]==3
     assert db.execute('select count(*) from messages').fetchone()[0]==0
    assert (path/'assistant-prompt.md').is_file()
-   for role in ['orchestrator','builder','investigator','challenger','summarizer']:
+   assert list(json.loads(config_path(name).read_text())['roles'])==DEFAULT_ROLES
+   for role in DEFAULT_ROLES[:4]:
     workspace=path/'profiles'/role/'workspace';text=next(workspace.glob('*.md')).read_text();assert '# Project: '+name in text;assert '# Role: observer' not in text
    refused=subprocess.run([TEAM,'create-project',name],env=ENV,capture_output=True,text=True);assert refused.returncode!=0
    # Model-free substitution only on these freshly created test instances.
@@ -57,6 +89,7 @@ for role in c.ALL:
     ('broker','[Service]\nExecStartPre=\nExecStartPre=/usr/bin/true\n'),
     ('containers','[Service]\nExecStart=\nExecStart=/usr/bin/python3 '+str(fixture)+'\n')]:
     d=UNIT_DIR/('assistant-connector-'+unit+'@'+name+'.service.d');d.mkdir(mode=0o700);(d/'offline-fixture.conf').write_text(override);dropins.append(d)
+  write_custom_roster(NAMES[1])
   # Missing-auth check runs in an isolated home; no real credentials are copied.
   sandbox=pathlib.Path(tempfile.mkdtemp(prefix='ac-auth-',dir='/tmp'))
   (sandbox/'agent-connector/routing').mkdir(parents=True)
@@ -68,18 +101,25 @@ for role in c.ALL:
    shutil.copy2(ROOT/'routing'/helper,sandbox/'agent-connector/routing'/helper)
   (sandbox/'conf/environment.conf').write_text(json.dumps({'version':1,'profiles':{v+'-'+a:{'enabled':True} for v in ['claude','gemini','codex','mistral'] for a in ['work','priv']}}))
   p=sandbox/'projects/sample';(p/'profiles').mkdir(parents=True);(p/'initialized').touch()
-  for role in ['orchestrator','builder','investigator','challenger','summarizer','observer','private-connector','corporate-connector']:
-   q=p/'profiles'/role;q.mkdir();shutil.copy2(ROOT/'profiles'/role/'profile.json',q/'profile.json')
+  (p/'project.sample.config').write_text(json.dumps({'version':2,'project':'sample','roles':{'lead':'claude-work','builder':'codex-priv'}}))
   result=subprocess.run(['python3',sandbox/'agent-connector/routing/project-team.py','start','sample'],env=ENV,capture_output=True,text=True)
   assert result.returncode!=0 and 'Authentication required before starting ANY' in result.stderr
   run(['systemctl','--user','daemon-reload'])
   for name in NAMES:
    run(['systemctl','--user','start','assistant-connector@'+name+'.target']);wait_state(name,True)
   a,b=NAMES
-  # Shared artifacts are writable by workers; private readers have no shared mount.
-  for role in ['orchestrator','builder','investigator','challenger','private-connector','corporate-connector']:
-   run(['podman','exec','acp-'+a+'-'+role,'sh','-c','printf offline-shared > /workspace/shared/'+role])
-  read=subprocess.check_output(['podman','exec','acp-'+a+'-investigator','cat','/workspace/shared/builder'],env=ENV,text=True);assert read=='offline-shared'
+  # Shared artifacts are writable by workers (also hidden ones); private readers have no shared mount.
+  for name,role in [(a,'lead'),(a,'builder'),(a,'reviewer'),(b,'architect'),(b,'scribe')]:
+   run(['podman','exec','acp-'+name+'-'+role,'sh','-c','printf offline-shared > /workspace/shared/'+role])
+  read=subprocess.check_output(['podman','exec','acp-'+a+'-reviewer','cat','/workspace/shared/builder'],env=ENV,text=True);assert read=='offline-shared'
+  read=subprocess.check_output(['podman','exec','acp-'+b+'-coder','cat','/workspace/shared/scribe'],env=ENV,text=True);assert read=='offline-shared'
+  # Custom roster: only visible roles are registered; the roster names them and the lead, not the hidden worker.
+  with sqlite3.connect(ACCOUNT_HOME/'projects'/b/'db.sqlite') as db:
+   registered={row[0] for row in db.execute('select name from agents where removed_at IS NULL')}
+  assert registered=={'architect','coder','security'},registered
+  lead=(ACCOUNT_HOME/'projects'/b/'profiles/architect/workspace/CLAUDE.md').read_text()
+  assert 'architect (lead), coder, security.' in lead and 'scribe' not in lead
+  assert 'Collaboration roles' not in (ACCOUNT_HOME/'projects'/b/'profiles/scribe/workspace/CLAUDE.md').read_text()
   for reader in ['observer','summarizer']:
    data=json.loads(subprocess.check_output(['podman','inspect','acp-'+a+'-'+reader],env=ENV,text=True))[0]
    assert not any(m['Destination']=='/workspace/shared' for m in data['Mounts'])
@@ -87,14 +127,14 @@ for role in c.ALL:
    assert not (ACCOUNT_HOME/'projects'/a/'profiles'/reader/'home/mcp.json').exists()
   assert (ACCOUNT_HOME/'projects'/a/'operator-reports/SUMMARY.md').is_file()
   assert not (ACCOUNT_HOME/'projects'/b/'workspace/builder').exists()
-  private=ACCOUNT_HOME/'projects'/a/'profiles/private-connector/home/private-fixture';private.write_text('offline-private')
-  hidden=subprocess.run(['podman','exec','acp-'+a+'-builder','test','-e','/workspace/shared/private-fixture'],env=ENV);assert hidden.returncode!=0
+  private=ACCOUNT_HOME/'projects'/b/'profiles/scribe/home/private-fixture';private.write_text('offline-private')
+  hidden=subprocess.run(['podman','exec','acp-'+b+'-coder','test','-e','/workspace/shared/private-fixture'],env=ENV);assert hidden.returncode!=0
   assert os.stat(ACCOUNT_HOME/'projects'/a/'db.sqlite').st_ino!=os.stat(ACCOUNT_HOME/'projects'/b/'db.sqlite').st_ino
   watcher=subprocess.Popen([str(TEAM),'watch',a,'-f'],env=ENV,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
   sel=selectors.DefaultSelector();sel.register(watcher.stdout,selectors.EVENT_READ)
   assert sel.select(5);assert 'Live worker discussion' in watcher.stdout.readline()
   # Snapshot streaming start; request delivery uses admin only within our test broker.
-  response=rpc(a,{'kind':'tell','from':'builder','to':'investigator','text':'OFFLINE_PROJECT_EVENT','urgent':False});assert response['kind']!='error'
+  response=rpc(a,{'kind':'tell','from':'builder','to':'reviewer','text':'OFFLINE_PROJECT_EVENT','urgent':False});assert response['kind']!='error'
   assert sel.select(5);assert 'OFFLINE_PROJECT_EVENT' in watcher.stdout.readline()
   with sqlite3.connect(ACCOUNT_HOME/'projects'/b/'db.sqlite') as db:assert db.execute('select count(*) from messages').fetchone()[0]==0
   run([TEAM,'stop',a]);wait_state(a,False);wait_state(b,True)
@@ -102,7 +142,7 @@ for role in c.ALL:
   with sqlite3.connect(ACCOUNT_HOME/'projects'/a/'db.sqlite') as db:assert db.execute('select count(*) from messages').fetchone()[0]==1
   remaining=subprocess.check_output(['podman','ps','--format','{{.Names}}'],env=ENV,text=True)
   assert set(baseline.splitlines())<=set(remaining.splitlines())
-  print('Two stock-schema projects, missing-auth refusal, eight dummy harnesses per project, shared read/write and private reader isolation, live stream, stop/restart isolation and persistent SQLite passed; no native provider or model invoked.')
+  print('Version 1 config and config error message, default team and custom roster with hidden worker, missing-auth refusal, dummy harnesses, shared read/write and private reader isolation, live stream, stop/restart isolation and persistent SQLite passed; no native provider or model invoked.')
  finally:
   if watcher:
    watcher.terminate()

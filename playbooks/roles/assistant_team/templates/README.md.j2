@@ -19,11 +19,21 @@ confirm them and starts the Google login.
 
 ## Roles
 
-{% for role in assistant_team_roles %}
-- {{ role.name }}: {{ role.profile }}
-{% endfor %}
+A project's roles are in `projects/<name>/project.<name>.config` (JSON):
 
-A project's roles and accounts are in `projects/<name>/project.<name>.config`.
+    {"version": 2, "project": "demo",
+     "roles": {"lead": "claude-work", "builder": "codex-work", "reviewer": "gemini-work",
+               "summarizer": "claude-work", "observer": "claude-work"}}
+
+- `roles` maps role name to login profile, 1 to 12 roles. The first role is
+  the lead: it receives the goal and routes the work (`team attach demo lead`).
+- `summarizer` and `observer` are optional hidden report roles (Claude profile).
+- `{"profile": "claude-work", "visible": false}` makes a hidden worker (not in
+  the discussion).
+- Role names: lowercase letters, digits and inner hyphens, at most 19 characters.
+- Edit only while the project is stopped. Each role needs its `[Role: Name]`
+  section in `assistant-prompt.md`.
+- The example above is the default team of `team create-project`.
 
 ## Projects
 
@@ -31,7 +41,7 @@ A project's roles and accounts are in `projects/<name>/project.<name>.config`.
     # edit projects/demo/assistant-prompt.md: the goal under [Project]
     {{ assistant_team_root }}/bin/team start demo
     {{ assistant_team_root }}/bin/team status demo
-    {{ assistant_team_root }}/bin/team attach demo orchestrator   # Ctrl-B D detaches
+    {{ assistant_team_root }}/bin/team attach demo lead   # the first role; Ctrl-B D detaches
     {{ assistant_team_root }}/bin/team watch -f demo
     {{ assistant_team_root }}/bin/team stop demo
 

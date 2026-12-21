@@ -27,9 +27,21 @@ SESSION = PROJECT or 'workers'
 STATE = ROOT if PROJECT else ROOT / 'state'
 ADMIN = STATE / 'broker.sock'
 PROFILES = ROOT / 'profiles'
-VISIBLE = ['orchestrator', 'builder', 'investigator', 'challenger']
-READERS = ['summarizer','observer']
-ALL = VISIBLE + READERS + ['private-connector','corporate-connector']
+
+def settings():
+    spec=importlib.util.spec_from_file_location('environment_config',pathlib.Path(__file__).with_name('environment-config.py'))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module
+
+# The project's roles from projects/<name>/project.<name>.config, in order; the
+# first role is the lead. Visible roles talk through the broker; report roles
+# (summarizer, observer) read privately; other hidden roles are workers without
+# broker access.
+TEAM = settings().team(ACCOUNT_HOME,PROJECT) if PROJECT else []
+ALL = [role.name for role in TEAM]
+LEAD = ALL[0] if ALL else None
+VISIBLE = [role.name for role in TEAM if role.visible]
+READERS = [role.name for role in TEAM if role.report]
 VERSIONS = {'claude':'2.1.292', 'codex':'0.160.1', 'gemini':'0.63.0', 'mistral':'2.26.0'}
 
 def role_directory(name, kind):
@@ -67,7 +79,7 @@ def session_arguments(name):
 def capture_sessions():
     """Capture exact current native identities before stopping any role."""
     if not PROJECT:return
-    for name in ALL:
+    for name in present_roles():
         result=subprocess.run(['podman','inspect','--format','{{.State.Running}}',container(name)],
                               capture_output=True,text=True,timeout=10)
         if result.returncode or result.stdout.strip()!='true':continue
@@ -298,8 +310,12 @@ def rpc(obj):
 def run(args, **kw):
     return subprocess.run([str(a) for a in args],check=True,**kw)
 
+def present_roles():
+    """Configured roles plus roles removed from the config that still have a profile directory."""
+    return ALL+[name for name in settings().role_directories(PROFILES.parent) if name not in ALL]
+
 def container(name):
-    if name not in ALL: raise ValueError('unknown role profile')
+    if name not in ALL and name not in present_roles(): raise ValueError('unknown role '+str(name))
     return ('acp-'+PROJECT+'-' if PROJECT else 'ac-')+name
 
 def token(name): return (PROFILES/name/'token').read_text().strip()
@@ -309,7 +325,7 @@ def reader_module():
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 
 def reader_context():
-    return types.SimpleNamespace(ROOT=ROOT,STATE=STATE,PROFILES=PROFILES,VISIBLE=VISIBLE,
+    return types.SimpleNamespace(ROOT=ROOT,STATE=STATE,PROFILES=PROFILES,VISIBLE=VISIBLE,READERS=READERS,
         ADMIN=ADMIN,subprocess=subprocess,run=run,container=container,role_workspace=role_workspace,send=send,receive=receive)
 
 
@@ -340,10 +356,14 @@ def initialize():
         try: rpc({'kind':'list_agents'});break
         except (OSError,EOFError): time.sleep(0.05)
     else: raise RuntimeError('broker did not become ready')
-    # Remove only former reader registrations during a future stopped migration.
-    for name in READERS:
-        if rpc({'kind':'get_agent','name':name}).get('kind')!='error':
-            if rpc({'kind':'remove_agent','name':name}).get('kind')=='error':raise ValueError('Could not remove legacy reader registration')
+    settings().ensure_profiles(ROOT,TEAM)
+    # Broker registrations follow the visible roles: remove roles that were
+    # removed from the config or became hidden (changes happen while stopped).
+    with sqlite3.connect('file:'+str(STATE/'db.sqlite')+'?mode=ro',uri=True) as db:
+        registered=[row[0] for row in db.execute('SELECT name FROM agents WHERE removed_at IS NULL')]
+    for name in registered:
+        if name not in VISIBLE and rpc({'kind':'remove_agent','name':name}).get('kind')=='error':
+            raise ValueError('Could not remove the broker registration of former visible role '+name)
     for name in VISIBLE:
         p=PROFILES/name
         spec=json.loads((p/'profile.json').read_text())
@@ -639,7 +659,8 @@ def launch(name):
     seed_auth(name)
     prepare_native_startup(name)
     start_container(name);spec=json.loads((PROFILES/name/'profile.json').read_text());flavour=spec['flavour']
-    if PROJECT and flavour=='codex':prepare_codex_hooks(name)
+    # Codex hooks and Mistral readiness exist only for broker-registered (visible) roles.
+    if PROJECT and flavour=='codex' and name in VISIBLE:prepare_codex_hooks(name)
     apply_prompts()
     cmd={'claude':['claude','--mcp-config','/home/agent/mcp.json','--settings','/home/agent/settings.json'],'codex':['codex','--no-daemon','-c','check_for_update_on_startup=false','--sandbox','workspace-write','--ask-for-approval','on-request'],'gemini':['gemini'],'mistral':['vibe']}[flavour]
     if antigravity_executable(name) is not None:
@@ -654,48 +675,15 @@ def launch(name):
     elif flavour=='mistral':vertex_command=['env','-u','MISTRAL_API_KEY','VIBE_HOME=/home/agent/.vibe']
     else:vertex_command=[]
     if name in READERS:cmd=['claude','--strict-mcp-config','--mcp-config','/home/agent/reader-mcp.json','--settings','/home/agent/reader-settings.json','--tools','Read,Grep,Glob,Write']
-    elif name in ['private-connector','corporate-connector']:cmd=['claude','--tools','']
+    # Hidden workers have no connector MCP server or hooks (initialize() writes them for visible roles).
+    elif name not in VISIBLE and flavour=='claude':cmd=['claude']
     cmd+=session_arguments(name)
     run(['podman','exec',container(name),'tmux','set-option','-g','remain-on-exit','on'])
     # Operator launch is explicit; never supply a work prompt or bypass approval.
     run(['podman','exec',container(name),'tmux','respawn-pane','-k','-t','native:agent',shlex.join(vertex_command+cmd)])
-    if PROJECT and flavour=='mistral':
+    if PROJECT and flavour=='mistral' and name in VISIBLE:
         response=rpc({'kind':'set_agent_state','agent_token':token(name),'state':'idle'})
         if response.get('kind')=='error':raise ValueError('Could not initialize Mistral broker readiness')
-
-def repair_failed_codex_builder():
-    """Explicit image-repair operation: preserve every active session and private mount."""
-    if not PROJECT:
-        raise ValueError('Codex repair requires an explicitly selected project')
-    name='builder';profile=PROFILES/name
-    if json.loads((profile/'profile.json').read_text())['flavour']!='codex':
-        raise ValueError('Selected builder is not a Codex profile; preserved')
-    c=container(name)
-    dead=subprocess.check_output(['podman','exec',c,'tmux','display-message','-p',
-                                  '-t','native:agent','#{pane_dead}'],text=True).strip()
-    if dead!='1':
-        raise ValueError('Selected Codex builder is active; preserved')
-    # Only the dead pane's idle container is replaced. Mounted homes and shared
-    # workspaces remain on disk; sibling containers and their tmux panes are untouched.
-    run(['podman','rm','--force',c],stdout=subprocess.DEVNULL)
-    (profile/'launched').unlink(missing_ok=True)
-    launch(name)
-    (profile/'launched').touch()
-
-def restore_codex_builder_marker():
-    """Restore wake-up bookkeeping for an already live native session, without respawn."""
-    if not PROJECT:
-        raise ValueError('Codex marker restoration requires an explicitly selected project')
-    profile=PROFILES/'builder';c=container('builder')
-    if json.loads((profile/'profile.json').read_text())['flavour']!='codex':
-        raise ValueError('Selected builder is not a Codex profile; preserved')
-    dead=subprocess.check_output(['podman','exec',c,'tmux','display-message','-p',
-                                  '-t','native:agent','#{pane_dead}'],text=True).strip()
-    command=subprocess.check_output(['podman','exec',c,'tmux','display-message','-p',
-                                     '-t','native:agent','#{pane_current_command}'],text=True).strip()
-    if dead!='0' or command not in ['codex','node']:
-        raise ValueError('A live native Codex builder is required; marker preserved')
-    (profile/'launched').touch()
 
 def wake(args):
     # Only upstream literal fixed notices and Enter are accepted; discard sender text.
@@ -714,52 +702,67 @@ def wake(args):
     run(['podman','exec',container(name),'tmux','send-keys']+(['-l'] if payload!='Enter' else [])+['-t','native:agent',payload],stdout=subprocess.DEVNULL)
 
 
-def prompt_sections(content):
-    """Parse bracket templates or existing legacy role headers before writing anything."""
+def prompt_sections(content, roles=None, source='prompt file'):
+    """Parse bracket templates or legacy role headers before writing anything.
+    With roles, the file needs exactly one section per role; without (the
+    template), any role sections are accepted as starters."""
     headers=list(re.finditer(r'^\[([^\]\r\n]+)\][ \t]*$',content,re.M))
-    legacy_headers=list(re.finditer(r'^# Role: ([a-z-]+)[ \t]*$',content,re.M))
+    legacy_headers=list(re.finditer(r'^# Role: ([a-z0-9-]+)[ \t]*$',content,re.M))
     bracket_roles=any(re.match(r'Role:',header.group(1),re.I) for header in headers)
     bracket_format=bracket_roles or bool(headers) and not legacy_headers
     goal=''
     sections={}
     if bracket_format:
-        role_lookup={name.replace('-','').casefold():name for name in ALL}
+        # [Role: Code Review] matches the role code-review: case, spaces and hyphens are ignored.
+        role_lookup={name.replace('-','').casefold():name for name in roles or []}
         preamble=content[:headers[0].start()]
         if any(line.strip() and not line.lstrip().startswith('#') for line in preamble.splitlines()):
-            raise ValueError('Place active instructions under [Project] or [Role: Name]')
+            raise ValueError(str(source)+': place active instructions under [Project] or [Role: Name]')
         for index,header in enumerate(headers):
             label=header.group(1).strip()
             body=content[header.end():headers[index+1].start() if index+1<len(headers) else len(content)].strip()
             if label.casefold()=='project':
-                if index!=0:raise ValueError('[Project] must appear once before the role sections')
+                if index!=0:raise ValueError(str(source)+': [Project] must appear once before the role sections')
                 goal=body
                 continue
             match=re.fullmatch(r'Role:[ \t]*(.+)',label,re.I)
-            role=role_lookup.get(re.sub(r'[-\s]','',match.group(1)).casefold()) if match else None
-            if role is None:raise ValueError('Unknown prompt section: ['+label+']')
-            if role in sections:raise ValueError('Duplicate prompt role: '+role)
+            if match and roles is None:role=re.sub(r'\s+','-',match.group(1).strip()).lower()
+            else:role=role_lookup.get(re.sub(r'[-\s]','',match.group(1)).casefold()) if match else None
+            if role is None:raise ValueError(str(source)+': unknown prompt section ['+label+'] (not a role of '+config_name()+')')
+            if role in sections:raise ValueError(str(source)+': duplicate prompt role: '+role)
             sections[role]=body
     else:
         headers=legacy_headers
         goal=content[:headers[0].start()].strip() if headers else ''
         for index,header in enumerate(headers):
             role=header.group(1)
-            if role in sections:raise ValueError('Duplicate prompt role: '+role)
+            if role in sections:raise ValueError(str(source)+': duplicate prompt role: '+role)
             sections[role]=content[header.end():headers[index+1].start() if index+1<len(headers) else len(content)].strip()
-    if set(sections)!=set(ALL):
-        raise ValueError('Prompt file must contain exactly one section per supported role')
+    if roles is not None:
+        # Version 1 prompt files still carry the two former connector sections;
+        # those roles are skipped (environment-config.py), so ignore their text.
+        for former in ['private-connector','corporate-connector']:
+            if former not in roles:sections.pop(former,None)
+    if roles is not None and set(sections)!=set(roles):
+        missing=[role for role in roles if role not in sections];extra=sorted(set(sections)-set(roles))
+        problems=(['add a section for '+', '.join(missing)] if missing else [])+(['remove the section of '+', '.join(extra)] if extra else [])
+        raise ValueError(str(source)+': '+'; '.join(problems)+' (one section per role of '+config_name()+')')
     return goal,sections,bracket_format
+
+def config_name():
+    return 'project.'+PROJECT+'.config' if PROJECT else 'the project config'
 
 def active_prompt_text(text):
     return '\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('#')).strip()
 
 def project_prompt_template(content):
-    """Use explicit sections; legacy starter prose becomes commented examples."""
-    _,sections,bracket_format=prompt_sections(content)
+    """One section per configured role: the template's starter text for that role
+    name (legacy starter prose becomes commented examples) or a placeholder."""
+    _,sections,bracket_format=prompt_sections(content,source=paths(ACCOUNT_HOME).template)
     output=['[Project]','# Describe this project\'s goal, context, boundaries and completion criteria here.','']
     for role in ALL:
-        body=sections[role]
-        if not bracket_format:
+        body=sections.get(role,'# Describe this role\'s responsibilities here.')
+        if role in sections and not bracket_format:
             lines=[]
             for line in body.splitlines():
                 if line.lstrip().startswith('#'):continue
@@ -770,21 +773,29 @@ def project_prompt_template(content):
         output.extend(['[Role: '+role.replace('-',' ').title()+']',body,''])
     return '\n'.join(output)+'\n'
 
+def roster_text():
+    """Collaboration rules for visible roles, naming the actual visible roles and the lead."""
+    names=', '.join(name+(' (lead)' if name==LEAD else '') for name in VISIBLE)
+    return ('\n\nCollaboration roles: '+names+'. The lead '+LEAD+' receives the operator\'s goal, routes and bounds work; '
+            'every role follows its own instructions above. Read addressed MCP messages. Distinguish proposals from verified results. '
+            'Stop completed discussions; pause exhausted subscription work without paid API fallback.\n')
+
 def apply_prompts():
     source=ROOT/'assistant-prompt.md' if PROJECT else paths(ACCOUNT_HOME).template
-    goal,sections,bracket_format=prompt_sections(source.read_text())
+    goal,sections,bracket_format=prompt_sections(source.read_text(),ALL,source)
     if bracket_format:
         goal=active_prompt_text(goal)
         sections={role:active_prompt_text(body) for role,body in sections.items()}
-    if PROJECT:reader_module().ReaderFeed(reader_context())
-    roster='\n\nCollaboration roles: orchestrator routes and bounds work; builder implements; investigator diagnoses; challenger reviews assumptions. Read addressed MCP messages. Distinguish proposals from verified results. Stop completed discussions; pause exhausted subscription work without paid API fallback.\n'
+    if PROJECT:
+        settings().ensure_profiles(ROOT,TEAM)
+        reader_module().ReaderFeed(reader_context())
     for role in ALL:
         cfg=json.loads((PROFILES/role/'profile.json').read_text())
         prompt=sections[role]+'\n'
         if PROJECT:prompt='# Project: '+PROJECT+'\n\n'+goal+'\n\n'+prompt
         if PROJECT and role not in READERS:
-            prompt+='\nProject artifacts: /workspace/shared maps to this project’s workspace. '+'Read/write project artifacts here. Agree file/task ownership through the orchestrator and avoid concurrent edits to the same file.'+' Keep native credentials, private role instructions and account contexts outside this directory. Publish only explicitly authorized project results; never automatically dump private/corporate mail, account data or credentials into shared files.\n'
-        if role in VISIBLE:prompt+=roster
+            prompt+='\nProject artifacts: /workspace/shared maps to this project’s workspace. '+'Read/write project artifacts here. Agree file/task ownership through the lead ('+LEAD+') and avoid concurrent edits to the same file.'+' Keep native credentials, private role instructions and account contexts outside this directory. Publish only explicitly authorized project results; never automatically dump private/corporate mail, account data or credentials into shared files.\n'
+        if role in VISIBLE:prompt+=roster_text()
         if role in READERS:
             purpose=('Produce a dense high-level summary of accepted outcomes, important open questions and blockers.' if role=='summarizer' else 'Evaluate output quality, demonstrated capabilities and significant design implications, using evidence and uncertainty.')
             draft='SUMMARY.pending' if role=='summarizer' else 'ASSESSMENT.pending'
@@ -793,6 +804,7 @@ def apply_prompts():
         temp=file.with_suffix('.pending');temp.write_text(prompt);temp.chmod(0o600);temp.replace(file)
 
 def refresh_observer():
+    if 'observer' not in READERS:raise ValueError(config_name()+' has no observer role')
     feed=reader_module().ReaderFeed(reader_context())
     feed.context('observer','discussion.jsonl',feed.rows())
     print('Private raw discussion input refreshed; no team message or model turn sent.')
@@ -801,12 +813,9 @@ def deliver_observer_report():
     raise ValueError('Private passive evaluation is operator-only; feedback to team participants is disabled')
 
 
-WATCH_ROLE_COLORS = {
-    'orchestrator': '36', 'builder': '32', 'investigator': '34',
-    'challenger': '35', 'summarizer': '33', 'observer': '94',
-    'private-connector': '92', 'corporate-connector': '96',
-    'workers': '90', 'unknown': '37',
-}
+# Watch colors follow the role order of the project config (v1 order keeps the former colors).
+WATCH_PALETTE = ['36','32','34','35','33','94','92','96','91','93','95','31']
+WATCH_ROLE_COLORS = {**dict(zip(ALL,WATCH_PALETTE)),'workers':'90','unknown':'37'}
 
 
 def watch_uses_color(stream=None, environment=None):
@@ -911,7 +920,7 @@ def main():
     if PROJECT:project_name_validator()(PROJECT,ACCOUNT_HOME)
     if sys.argv[1:2]==['watch']:
         limit,follow=watch_history_limit(sys.argv[2:]);watch(limit=limit,follow=follow);return
-    parser=argparse.ArgumentParser();parser.add_argument('action',choices=['init','gateway','prepare','stop','launch','attach','login','help','check','watch','apply-prompts','refresh-observer','deliver-observer-report']);parser.add_argument('name',nargs='?',choices=ALL)
+    parser=argparse.ArgumentParser();parser.add_argument('action',choices=['init','gateway','prepare','stop','launch','attach','login','help','check','watch','apply-prompts','refresh-observer','deliver-observer-report']);parser.add_argument('name',nargs='?',choices=ALL or None)
     a=parser.parse_args()
     if a.action=='init':initialize()
     elif a.action=='gateway':asyncio.run(gateway())
@@ -919,9 +928,9 @@ def main():
         for n in ALL:start_container(n)
     elif a.action=='stop':
         capture_sessions()
-        existing=[container(n) for n in ALL if subprocess.run(['podman','container','exists',container(n)]).returncode==0]
+        existing=[container(n) for n in present_roles() if subprocess.run(['podman','container','exists',container(n)]).returncode==0]
         if existing:run(['podman','stop','--time','10',*existing],stdout=subprocess.DEVNULL)
-        for n in ALL:(PROFILES/n/'launched').unlink(missing_ok=True)
+        for n in present_roles():(PROFILES/n/'launched').unlink(missing_ok=True)
     elif a.action in ['launch','attach','login','help']:
         if not a.name:parser.error('name required')
         start_container(a.name);f=json.loads((PROFILES/a.name/'profile.json').read_text())['flavour']

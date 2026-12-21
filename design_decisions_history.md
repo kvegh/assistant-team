@@ -1,5 +1,63 @@
 # Design decisions history
 
+## Flexible roles implemented (2.3.0) — 2026-12-21 17:11 CET
+
+User decisions (2026-12-21 CET, relayed by the coordinator): project config
+version 2 with `roles` as an ordered map role → profile; the first role is the
+lead (replaces `orchestrator`); `summarizer` and `observer` are reserved,
+optional hidden report roles with a Claude profile; all other roles are visible
+workers, `{"profile", "visible": false}` makes a hidden worker; 1–12 roles;
+role names are lowercase DNS labels; prompts stay `# Role:`/`[Role:]` sections
+in `assistant-prompt.md`; changes only while stopped; default team lead
+(claude-work), builder (codex-work), reviewer (gemini-work), summarizer,
+observer; version 1 files keep working with orchestrator as lead; errors name
+the file; connector roles lose their special `--tools ''` start; colors from a
+palette by role order; roster text generated from the roles. Logins: analysis
+and proposal only in this pass (`seed_auth` unchanged).
+
+Summary of changes: `environment-config.py` reads and validates both versions
+(path in every error, duplicate keys refused) and writes the default team;
+`connector-team.py`, `project-team.py`, `passive-readers.py`,
+`project-identity.py`, `project-rename.py` and `unarchive-project.py` use the
+project's roles; the application writes each role's `profile.json` itself; the
+deployment no longer renders a roster and removes `agent-connector/profiles/`;
+the prompt template is seeded from all files in `app/prompts/` (new `lead.md`,
+`reviewer.md`; connector starters removed); `validate_projects.py` covers the
+default team, a custom roster with a hidden worker, a version 1 config and a
+config error message. Implementation commit: pending.
+
+Agent choices (no explicit user decision):
+- The application generates role profile directories from the project config
+  instead of the deployment roster: `profile.json` is fully derivable from the
+  config, so the roster in the private CaC is no longer needed
+  (`assistant_team_roles` becomes unused; removing it there is a CaC change).
+- Role names at most 19 characters: the longest former role name, so the
+  existing project-name socket-path check in `project-names.py` stays valid.
+- The lead must be a visible worker; names that differ only by hyphens are
+  refused (prompt headers ignore hyphens).
+- A disabled default profile falls back to the same vendor's other enabled
+  profile; without one the disabled default is written and `team start` names
+  it (no `null` placeholders in version 2).
+- Version 1 connector roles: the helper first read them as hidden workers
+  with tools; the coordinator changed this (Agent choice, review): they are
+  skipped and their prompt sections ignored, because starting former no-tool
+  placeholders as normal workers would add capabilities nobody asked for.
+- Stop, status and cleanup use the roles that have a profile directory, so
+  containers of roles removed from the config are still stopped; their files
+  are kept. Start refuses while a changed or removed role still runs; broker
+  registrations of roles that are no longer visible are removed at broker
+  start.
+- Codex hook trust and Mistral readiness apply to every visible role of that
+  vendor; hidden workers have no connector hooks. The unused builder-only
+  Codex repair functions were removed (dead code).
+- The prompt check runs in `preflight`, after the authentication check.
+- The deployment removes the former `agent-connector/profiles/` directory
+  (generated role definitions only).
+
+Validation: Python compile; local pure-Python checks (config validation incl.
+error cases, version 1, prompts, roster, colors, identity rebase); Ansible
+syntax check with the local stub. Not deployed; `validate_projects.py` not run.
+
 ## Flexible roles and worker count — design direction — 2026-12-21 CET
 
 User decisions: teams need flexible roles and a flexible number of workers;

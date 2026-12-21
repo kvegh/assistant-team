@@ -1,4 +1,5 @@
 """One non-secret environment per Linux user; project assignment is authoritative."""
+import collections
 import importlib.util
 import json
 import os
@@ -6,11 +7,29 @@ import pathlib
 import re
 import subprocess
 
-ROLES = ['orchestrator','builder','investigator','challenger','summarizer','observer','private-connector','corporate-connector']
 PROFILES = {vendor+'-'+context: {'vendor': vendor, 'context': context,
     'auth': 'vertex' if vendor in ['claude','gemini'] and context == 'work' else 'account'}
     for vendor in ['claude','gemini','codex','mistral'] for context in ['work','priv']}
-DEFAULTS = dict(zip(ROLES, ['claude-work','codex-priv','claude-work','gemini-work','claude-work','claude-work','claude-priv','claude-work']))
+# Reserved hidden report roles (passive-readers.py); they require a Claude profile.
+REPORT_ROLES = ['summarizer','observer']
+MAX_ROLES = 12
+# Role names form container names (acp-<project>-<role>) and socket paths
+# (projects/<project>/profiles/<role>/ipc/agent.sock). 19 characters is the
+# longest former role name (corporate-connector), which project-names.py uses
+# for its Unix socket length check, so that check stays valid.
+ROLE_NAME = re.compile(r'[a-z0-9]([a-z0-9-]{0,17}[a-z0-9])?')
+# Default team of `team create-project` (version 2): the first role is the lead.
+DEFAULT_TEAM = {'lead':'claude-work','builder':'codex-work','reviewer':'gemini-work',
+                'summarizer':'claude-work','observer':'claude-work'}
+# Version 1 files: the eight fixed roles; read as version 2 with orchestrator as
+# lead. The two former connector roles are skipped: they were placeholders
+# without tools, and starting them as normal workers would give old projects
+# new capabilities nobody asked for.
+V1_ROLES = ['orchestrator','builder','investigator','challenger','summarizer','observer','private-connector','corporate-connector']
+V1_SKIPPED = ['private-connector','corporate-connector']
+V1_DEFAULTS = dict(zip(V1_ROLES, ['claude-work','codex-priv','claude-work','gemini-work','claude-work','claude-work','claude-priv','claude-work']))
+# One configured role; profile is None only for an unassigned version 1 role.
+Role = collections.namedtuple('Role','name profile visible report lead')
 
 
 def paths(root):
@@ -54,48 +73,158 @@ def project_name_validator():
     return module.validate
 
 
+def read_config(path):
+    """Load a project config; name the file in every error, refuse duplicate keys."""
+    def unique(pairs):
+        keys=[key for key,_ in pairs]
+        duplicates=sorted({key for key in keys if keys.count(key)>1})
+        if duplicates:raise ValueError('duplicate key '+', '.join(duplicates))
+        return dict(pairs)
+    try:return json.loads(pathlib.Path(path).read_text(),object_pairs_hook=unique)
+    except ValueError as error:raise ValueError(str(path)+': invalid JSON: '+str(error)) from None
+    except OSError as error:raise ValueError(str(path)+': cannot read: '+error.strerror) from None
+
+
+def role_entry(role, value):
+    """A role value is a profile name or {"profile": ..., "visible": ...}."""
+    if isinstance(value,str):return value,role not in REPORT_ROLES
+    if not isinstance(value,dict) or 'profile' not in value or not set(value)<={'profile','visible'}:
+        raise ValueError('role '+role+' needs a profile name or an object with "profile" and optional "visible"')
+    visible=value.get('visible',role not in REPORT_ROLES)
+    if type(visible) is not bool:raise ValueError('role '+role+': "visible" must be true or false')
+    if not isinstance(value['profile'],str):raise ValueError('role '+role+': "profile" must be a profile name')
+    return value['profile'],visible
+
+
+def version1_team(roles):
+    """Read the eight fixed roles as version 2: orchestrator leads, connectors are skipped."""
+    if not isinstance(roles,dict) or set(roles)!=set(V1_ROLES):
+        raise ValueError('version 1 requires exactly the eight roles '+', '.join(V1_ROLES)
+                         +'; for your own roles use "version": 2')
+    team=[]
+    for role in V1_ROLES:
+        profile=roles[role]
+        if profile is not None and profile not in PROFILES:raise ValueError('role '+role+': unsupported profile '+str(profile))
+        if role in V1_SKIPPED:continue
+        team.append(Role(role,profile,role not in REPORT_ROLES,role in REPORT_ROLES,role==V1_ROLES[0]))
+    return team
+
+
+def version2_team(roles):
+    if not isinstance(roles,dict) or not 1<=len(roles)<=MAX_ROLES:
+        raise ValueError('"roles" must be an object with 1 to '+str(MAX_ROLES)+' roles')
+    team=[];compact={}
+    for index,(role,value) in enumerate(roles.items()):
+        if not ROLE_NAME.fullmatch(role):
+            raise ValueError('invalid role name '+json.dumps(role)+': use 1-19 lowercase letters, digits or inner hyphens')
+        # Prompt headers like [Role: Code Review] match names without hyphens.
+        key=role.replace('-','')
+        if key in compact:raise ValueError('role names '+compact[key]+' and '+role+' differ only by hyphens')
+        compact[key]=role
+        profile,visible=role_entry(role,value)
+        if profile not in PROFILES:
+            raise ValueError('role '+role+': unknown profile '+json.dumps(profile)+'; use one of '+', '.join(PROFILES))
+        report=role in REPORT_ROLES
+        if report and visible:raise ValueError('role '+role+' is a hidden report role; it cannot be visible')
+        if report and PROFILES[profile]['vendor']!='claude':raise ValueError('report role '+role+' requires a Claude profile')
+        if index==0 and (report or not visible):
+            raise ValueError('the first role ('+role+') is the lead and must be a visible worker')
+        team.append(Role(role,profile,visible,report,index==0))
+    return team
+
+
+def validate_config(data, path, name):
+    """Return the ordered team (lead first) of a version 1 or 2 project config."""
+    try:
+        if not isinstance(data,dict) or set(data)!={'version','project','roles'}:
+            raise ValueError('requires exactly the keys "version", "project" and "roles"')
+        if data['project']!=name:raise ValueError('"project" must be '+json.dumps(name))
+        if type(data['version']) is not int or data['version'] not in [1,2]:raise ValueError('"version" must be 2 (or 1 for the eight fixed roles)')
+        return version1_team(data['roles']) if data['version']==1 else version2_team(data['roles'])
+    except ValueError as error:raise ValueError(str(path)+': '+str(error)) from None
+
+
+def default_team(env):
+    """Default roles; a disabled default falls back to the vendor's other enabled profile."""
+    enabled=[p for p in PROFILES if env['profiles'][p]['enabled']]
+    roles={}
+    for role,default in DEFAULT_TEAM.items():
+        choices=[p for p in enabled if PROFILES[p]['vendor']==PROFILES[default]['vendor']]
+        # Without an enabled alternative the disabled default stays; `team start` names it.
+        roles[role]=default if default in enabled else next(iter(choices),default)
+    return roles
+
+
+def legacy_project(home, name, env):
+    """Version 1 config for a project from before project configs existed."""
+    enabled = [p for p in PROFILES if env['profiles'][p]['enabled']]
+    roles = {}
+    for role, default in V1_DEFAULTS.items():
+        choices = [p for p in enabled if PROFILES[p]['vendor'] == PROFILES[default]['vendor']]
+        roles[role] = default if default in enabled else (None if role in V1_SKIPPED else next(iter(choices), None))
+    # Preserve a legacy prompt's explicit account decision once, without retaining a second authority.
+    prompt = pathlib.Path(home)/'projects'/name/'assistant-prompt.md'
+    if prompt.exists():
+        text = prompt.read_text(); current = None; output = []
+        for line in text.splitlines(keepends=True):
+            header = re.fullmatch(r'# Role: ([a-z-]+)\s*',line.strip())
+            if header:current=header.group(1)
+            match = re.fullmatch(r'Account:\s*(priv|work)\s*',line.strip())
+            if match and current in V1_DEFAULTS:
+                roles[current]=PROFILES[V1_DEFAULTS[current]]['vendor']+'-'+match.group(1)
+                continue
+            output.append(line)
+        if ''.join(output)!=text:prompt.write_text(''.join(output))
+    return {'version': 1, 'project': name, 'roles': roles}
+
+
 def project(home, name, create=False):
     project_name_validator()(name,home)
     path = paths(home).project_config(name)
-    env = environment(home)
     if not path.exists():
-        enabled = [p for p in PROFILES if env['profiles'][p]['enabled']]
-        roles = {}
-        for role, default in DEFAULTS.items():
-            choices = [p for p in enabled if PROFILES[p]['vendor'] == PROFILES[default]['vendor']]
-            roles[role] = default if default in enabled else (None if role.endswith('-connector') else next(iter(choices), None))
-        # Preserve a legacy prompt's explicit account decision once, without retaining a second authority.
-        prompt = pathlib.Path(home)/'projects'/name/'assistant-prompt.md'
-        if prompt.exists():
-            text = prompt.read_text(); current = None; output = []
-            for line in text.splitlines(keepends=True):
-                header = re.fullmatch(r'# Role: ([a-z-]+)\s*',line.strip())
-                if header:current=header.group(1)
-                match = re.fullmatch(r'Account:\s*(priv|work)\s*',line.strip())
-                if match and current in DEFAULTS:
-                    roles[current]=PROFILES[DEFAULTS[current]]['vendor']+'-'+match.group(1)
-                    continue
-                output.append(line)
-            if ''.join(output)!=text:prompt.write_text(''.join(output))
-        atomic(path, {'version': 1, 'project': name, 'roles': roles})
-    data = json.loads(path.read_text())
-    if set(data) != {'version','project','roles'} or data['version'] != 1 or data['project'] != name or set(data['roles']) != set(ROLES):
-        raise ValueError('Project config requires version 1, matching project name and all eight roles')
-    for role, profile in data['roles'].items():
-        if profile is not None and profile not in PROFILES:raise ValueError('Unsupported profile assigned to '+role)
+        env = environment(home)
+        if create:atomic(path, {'version': 2, 'project': name, 'roles': default_team(env)})
+        else:atomic(path, legacy_project(home, name, env))
+    data = read_config(path)
+    validate_config(data, path, name)
     return data
 
 
+def team(home, name):
+    """The project's ordered roles; the first one is the lead."""
+    data=project(home,name)
+    return validate_config(data,paths(home).project_config(name),name)
+
+
+def role_directories(project_path):
+    """Roles with a profile directory, including roles later removed from the config:
+    stop and cleanup must still reach their containers."""
+    profiles=pathlib.Path(project_path)/'profiles'
+    if profiles.is_symlink():raise ValueError('Project profile directory must not be a symlink')
+    if not profiles.is_dir():return []
+    return sorted(entry.name for entry in profiles.iterdir()
+                  if ROLE_NAME.fullmatch(entry.name) and entry.is_dir() and not entry.is_symlink())
+
+
+def ensure_profiles(project_path, roles):
+    """Create the profile directory and profile.json of configured roles that have none."""
+    for role in roles:
+        base=pathlib.Path(project_path)/'profiles'/role.name
+        if base.is_symlink():raise ValueError('Role profile directory must not be a symlink: '+role.name)
+        for directory in ['home','workspace','ipc','reports']:(base/directory).mkdir(mode=0o700,parents=True,exist_ok=True)
+        if not (base/'profile.json').exists() and role.profile is not None:
+            atomic(base/'profile.json',{'name':role.name,'flavour':PROFILES[role.profile]['vendor'],
+                                        'visible':role.visible,'auth_directory':role.profile})
+
+
 def assignments(home, name):
-    env = environment(home);data = project(home,name)
+    env = environment(home);roles = team(home,name)
     errors = []
-    for role, profile in data['roles'].items():
-        if profile is None:errors.append(role+': select an enabled profile')
-        elif not env['profiles'][profile]['enabled']:errors.append(role+': '+profile+' is disabled')
-        elif role in ['summarizer','observer','private-connector','corporate-connector'] and PROFILES[profile]['vendor']!='claude':errors.append(role+': current restricted role requires Claude')
-        elif PROFILES[profile]['vendor'] not in [PROFILES[DEFAULTS[role]]['vendor'],'mistral']:errors.append(role+': current role adapter requires '+PROFILES[DEFAULTS[role]]['vendor']+' or Mistral; choose its enabled work/priv profile')
-    if errors:raise ValueError('Edit projects/'+name+'/project.'+name+'.config: '+'; '.join(errors))
-    return data['roles']
+    for role in roles:
+        if role.profile is None:errors.append(role.name+': select an enabled profile')
+        elif not env['profiles'][role.profile]['enabled']:errors.append(role.name+': '+role.profile+' is disabled (team setup enables it)')
+    if errors:raise ValueError('Edit '+str(paths(home).project_config(name))+': '+'; '.join(errors))
+    return roles
 
 
 def saved(home, profile):

@@ -1,6 +1,5 @@
 """Transactional project rename; preserve user content and native authentication."""
 import importlib.util
-import json
 import os
 from pathlib import Path
 import shutil
@@ -25,14 +24,12 @@ def rename_paths(framework,old,new):
         raise ValueError('New project or configuration already exists; old project was not stopped')
     if framework.loaded_project_units(new):
         raise ValueError('New project has loaded systemd instances; old project was not stopped')
-    if any(framework.project_container_state(new,role) is not None for role in framework.ROLES):
+    roles=framework.settings().role_directories(path)
+    if any(framework.project_container_state(new,role) is not None for role in roles):
         raise ValueError('New project has existing containers; old project was not stopped')
-    data=json.loads(config.read_text())
-    if (not isinstance(data,dict) or set(data)!={'version','project','roles'} or data['version']!=1 or data['project']!=old
-        or not isinstance(data['roles'],dict) or set(data['roles'])!=set(framework.ROLES)
-        or any(value is not None and not isinstance(value,str) for value in data['roles'].values())):
-        raise ValueError('Old project configuration has invalid identity; old project was not stopped')
-    for endpoint in [destination/'broker.sock']+[destination/'profiles'/role/'ipc/agent.sock' for role in framework.ROLES]:
+    try:framework.settings().validate_config(framework.settings().read_config(config),config,old)
+    except ValueError as error:raise ValueError(str(error)+'; old project was not stopped') from None
+    for endpoint in [destination/'broker.sock']+[destination/'profiles'/role/'ipc/agent.sock' for role in roles]:
         if len(os.fsencode(endpoint))>=108:
             raise ValueError('New project socket path is too long; choose a shorter project name')
     return path,config,destination,new_config
@@ -62,7 +59,7 @@ def rename_project(framework,old,new):
         helper.rebase(framework,new,old_name=old)
         # Stash only obsolete process bookkeeping, never native authentication or history.
         candidates=[destination/'broker.sock']
-        for role in framework.ROLES:
+        for role in framework.settings().role_directories(destination):
             candidates.extend([destination/'profiles'/role/'ipc/agent.sock',destination/'profiles'/role/'launched'])
         for candidate in candidates:
             if candidate.is_symlink():raise ValueError('Runtime bookkeeping must not be symlinked')

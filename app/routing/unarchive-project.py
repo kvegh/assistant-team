@@ -36,7 +36,7 @@ def archival_timestamp(framework,archive):
 
 def native_codex_cache_plan(framework,archive):
     ephemeral=set();rewrites={}
-    for role in framework.ROLES:
+    for role in framework.settings().role_directories(archive):
         profile=archive/'profiles'/role;config=profile/'profile.json'
         if config.is_symlink() or not config.is_file():raise ValueError('Archived role config must be a regular file')
         value=json.loads(config.read_text())
@@ -97,11 +97,7 @@ def restore_plan(framework,archive_name):
         raise ValueError('Archive must contain exactly one regular project configuration')
     config=configs[0];match=re.fullmatch(r'project\.(.+)\.config',config.name)
     old=match.group(1);framework.project_path(old)
-    data=json.loads(config.read_text())
-    if not isinstance(data,dict) or set(data)!={'version','project','roles'} or data['version']!=1 or data['project']!=old or not isinstance(data['roles'],dict) or set(data['roles'])!=set(framework.ROLES):
-        raise ValueError('Archived configuration identity or role assignments are invalid')
-    if any(value is not None and (not isinstance(value,str) or value not in framework.settings().PROFILES) for value in data['roles'].values()):
-        raise ValueError('Archived role account assignments are unsupported')
+    framework.settings().validate_config(framework.settings().read_config(config),config,old)
     when=archival_timestamp(framework,archive)
     dated=old+'-'+when.strftime('%d%m%y%H%M')
     if archive_name==old:new=dated
@@ -132,13 +128,14 @@ def restore_plan(framework,archive_name):
                 tables={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                 if not {'agents','messages','asks','replies'}<=tables:raise ValueError('Archive broker database schema is incomplete')
     except sqlite3.DatabaseError as error:raise ValueError('Archive broker database is invalid; nothing was restored') from error
-    ephemeral={archive/'broker.sock'}|{archive/'profiles'/role/'ipc/agent.sock' for role in framework.ROLES}
+    roles=framework.settings().role_directories(archive)
+    ephemeral={archive/'broker.sock'}|{archive/'profiles'/role/'ipc/agent.sock' for role in roles}
     native_ephemeral,rewrites=native_codex_cache_plan(framework,archive)
     ephemeral|=native_ephemeral
     validate_archive_tree(archive,ephemeral,rewrites)
     identity_module().rendered_paths(framework,archive)
     if framework.loaded_project_units(new):raise ValueError('Restored name already has loaded systemd instances')
-    if any(framework.project_container_state(new,role) is not None for role in framework.ROLES):
+    if any(framework.project_container_state(new,role) is not None for role in roles):
         raise ValueError('Restored name already has project containers')
     target=framework.project_units(new)[0]
     state=subprocess.run(['systemctl','--user','is-enabled',target],env=framework.user_env(),capture_output=True,text=True)
@@ -166,7 +163,7 @@ def restore(framework,archive_name):
         copied.chmod(0o700)
         (copied/framework.ARCHIVE_METADATA).unlink(missing_ok=True)
         (copied/embedded.name).unlink()
-        for role in framework.ROLES:(copied/'profiles'/role/'launched').unlink(missing_ok=True)
+        for role in framework.settings().role_directories(copied):(copied/'profiles'/role/'launched').unlink(missing_ok=True)
         # Destination metadata is generated structurally, never by replacing
         # substrings in user prompts, workspaces, credentials or conversations.
         data=json.loads(embedded.read_text());data['project']=new

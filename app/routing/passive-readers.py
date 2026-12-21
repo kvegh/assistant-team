@@ -10,6 +10,7 @@ import re
 import sqlite3
 import stat
 
+# Draft and operator output of each reserved report role; a project may omit either.
 READERS={'summarizer':('SUMMARY.pending','SUMMARY.md'),
          'observer':('ASSESSMENT.pending','ASSESSMENT.log')}
 
@@ -27,7 +28,7 @@ class ReaderFeed:
         if self.root.is_symlink():raise ValueError('Operator report directory must not be a symlink')
         self.root.mkdir(mode=0o700,exist_ok=True)
         self.roles={}
-        for name in READERS:
+        for name in core.READERS:
             state_path=self.root/(name+'.state.json')
             if state_path.is_symlink():raise ValueError('Private reader state must not be a symlink')
             state=json.loads(state_path.read_text()) if state_path.is_file() else {}

@@ -5,10 +5,12 @@
 #   1. `team --help` answers with the project commands;
 #   2. `team setup --list` shows all eight login profiles installed (and,
 #      for information, which have saved credentials);
-#   3. validate_projects.py (application): two disposable projects with
-#      dummy harnesses are created, started (eight containers each),
-#      exchange broker messages, write the operator reports, are stopped and
-#      destroyed; existing projects and containers are left alone.
+#   3. validate_projects.py (application): disposable projects with dummy
+#      harnesses: the default team and a custom roster with a hidden worker
+#      are created, started (one container per role), exchange broker
+#      messages, write the operator reports, are stopped and destroyed; a
+#      version 1 project config is read without starting it; existing
+#      projects and containers are left alone.
 # Fails on the first step that does not hold.
 #
 # Host variable: assistant_team_user (runtime account), from the AAP

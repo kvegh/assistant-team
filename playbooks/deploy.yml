@@ -9,7 +9,7 @@
 #
 # Inputs:
 # - host variables of the "assistant_team" group (private CaC): ansible_host,
-#   assistant_team_user, assistant_team_roles, assistant_team_vertex_settings
+#   assistant_team_user, assistant_team_vertex_settings
 #   (the Vertex settings without the project), assistant_team_gcloud;
 # - credential "Assistant Team inputs" (extra variables, secret):
 #   assistant_team_vertex_project and assistant_team_saved_logins (YAML list of
