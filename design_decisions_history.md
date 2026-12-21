@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Fix the watch block test (2.5.1) — 2026-12-21 CET
+
+Job 204 — Deploy Assistant Team (2.5.0, `5c7a3a8`) installed the software, but
+the lifecycle test failed at `validate_projects.py:140`: after the header line
+(`builder -> reviewer`, passed), the next line did not hold the message text.
+The 2.5.0 test assumed the text is exactly one line after the header. Fix: read
+the whole block up to the closing line and look for the text inside it. The
+watch format is unchanged.
+
 ## Watch header and closing line (2.5.0) — 2026-12-21 CET
 
 User decision: `team watch` must always show who talks to whom. The user chose
