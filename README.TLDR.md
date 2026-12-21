@@ -13,8 +13,9 @@ Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 - **Secrets**: saved logins and the Vertex project reach the job through the
   credential "Assistant Team inputs"; SSH uses the Base credential
   "AutoDeploy - Hypervisor SSH".
-- **Status**: VM exists and is updated on v49; catalog entry is live on v49.
-  Live deployment of 2.2.0 is not yet verified.
+- **Status**: deployed on v49 on 2026-12-21 (Job 118 — Deploy Assistant Team,
+  successful); the functional test passed. Model access is unverified (no
+  model calls in the test). 2.2.1 removes one unused test task.
 - **Removal**: AutoDeploy's shared "Retire VMs" removes the VM as one unit.
 
 Details: [README.md](README.md). Decisions: [design_decisions_history.md](design_decisions_history.md).

@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Verified deployment on v49; remove the last receipt task — 2026-12-21 CET
+
+Deployment of 2.2.0 (project revision `acdb843`) with private 0.6.0 succeeded
+on v49: Job 113 — Deploy defined UseCases to AAP (08:18–08:32 CET), Workflow
+job 117 — Deploy External Prerequirements: assistant_team and Job 118 — Deploy
+Assistant Team (08:21–08:32 CET, failed=0). The functional test passed. Model
+access remains unverified (no model calls); codex-work and mistral-work have
+no saved login.
+
+Job 118 skipped "Record successful functional checks for this tracked
+deployment only", a leftover of the removed receipt code. Agent choice
+(dead-code removal, routine): delete it in patch 2.2.1. Validation: syntax
+check with the local stub. Not yet run on AAP; idempotency rerun pending.
+
 ## Install onto the existing AutoDeploy VM — 2026-12-21 CET
 
 User decisions (2026-12-20/21 CET, assistant-team chat):

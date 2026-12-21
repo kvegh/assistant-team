@@ -13,27 +13,31 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.2.0 (2026-12-21 CET)
+## Current state — 2.2.1 (2026-12-21 CET)
 
 Source **2.2.0** installs onto an **existing** VM. AutoDeploy owns the VM;
 this project no longer creates, shuts down or retires it. The former
 `playbooks/aap-infra.yml` became `playbooks/deploy.yml` (install, then the
 functional test). The VM creation, VM setup and lifecycle-receipt code,
 `shutdown.yml`, `retire.yml` and the receipt tests were removed. The
-application in `app/` is unchanged.
+application in `app/` is unchanged. Patch **2.2.1** removes the last unused
+receipt task from the functional test.
 
-Status:
+**Deployed and verified on v49 (2026-12-21 CET)** with source 2.2.0
+(project revision `acdb843`) and private companion 0.6.0:
 
-- The VM `assistant-team` exists on the AutoDeploy hypervisor that runs v48
-  and v49 (created 2026-12-20 with the shared Base jobs; registered and
-  updated by Job 109 — Configure RHEL OS on v49).
-- The AutoDeploy catalog lists `assistant_team` (AutoDeploy private CaC
-  1.43.0); the selection form on v49 shows it (Job 107 — Update Deployable
-  AAP UseCase Catalog).
-- Not yet done: publish this source and the matching private companion
-  (TRA-dev building blocks, see [Deploy](#deploy)), then run
-  "Deploy defined UseCases to AAP" for `assistant_team` on v49 and check
-  the functional test result. Live deployment of 2.2.0 is unverified.
+- Job 113 — Deploy defined UseCases to AAP (`assistant_team` → `aap27-v49`):
+  successful, 08:18–08:32 CET.
+- Workflow job 117 — Deploy External Prerequirements: assistant_team and
+  Job 118 — Deploy Assistant Team: successful, 08:21–08:32 CET
+  (`ok=110 changed=52 failed=0`).
+- Functional test passed: `team --help`, all eight login profiles installed,
+  two disposable projects with dummy harnesses through their lifecycle.
+- Saved logins present for claude-work, claude-priv, gemini-work,
+  gemini-priv, codex-priv and mistral-priv; codex-work and mistral-work have
+  none. The test makes no model calls: **model access is unverified**.
+- Not yet run: a second "Deploy Assistant Team" run to confirm idempotency,
+  and the 2.2.1 change (test-only cleanup) on AAP.
 
 ## Architecture
 
