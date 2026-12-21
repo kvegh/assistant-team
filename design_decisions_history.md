@@ -1,5 +1,19 @@
 # Design decisions history
 
+## Fix a crash in team create-project (2.3.1) — 2026-12-21 CET
+
+The first v49 run of 2.3.0 (Job 169 — Deploy Assistant Team, from Job 165 —
+Deploy defined UseCases to AAP) installed the software, but the functional
+test failed: `team create-project` crashed with UnboundLocalError, because
+`initialize()` in `connector-team.py` calls the module function `settings()`
+and also assigned a local variable `settings`. 2.3.0 is implementation
+commit `8170cbc`. Fix: rename the local variable to `settings_file`. A scan of
+all application files found no other shadowed module function in use.
+
+Open decision (user, 2026-12-21): the lead rule. 2.3.0 makes the first role the
+lead; the user said devteam1 defines no lead. Options under discussion: no
+lead, lead only when marked, first role leads.
+
 ## Flexible roles implemented (2.3.0) — 2026-12-21 17:11 CET
 
 User decisions (2026-12-21 CET, relayed by the coordinator): project config
@@ -24,7 +38,7 @@ deployment no longer renders a roster and removes `agent-connector/profiles/`;
 the prompt template is seeded from all files in `app/prompts/` (new `lead.md`,
 `reviewer.md`; connector starters removed); `validate_projects.py` covers the
 default team, a custom roster with a hidden worker, a version 1 config and a
-config error message. Implementation commit: pending.
+config error message. Implementation commit: `8170cbc`.
 
 Agent choices (no explicit user decision):
 - The application generates role profile directories from the project config

@@ -382,10 +382,10 @@ def initialize():
         flavour=spec['flavour']
         if antigravity_executable(name) is not None:
             d=role_home(name)/'.gemini/config';d.mkdir(parents=True,exist_ok=True,mode=0o700)
-            settings=d/'mcp_config.json'
-            previous=json.loads(settings.read_text()) if settings.exists() else {}
+            settings_file=d/'mcp_config.json'
+            previous=json.loads(settings_file.read_text()) if settings_file.exists() else {}
             previous.setdefault('mcpServers',{})['agents_connector']=server
-            settings.write_text(json.dumps(previous));settings.chmod(0o600)
+            settings_file.write_text(json.dumps(previous));settings_file.chmod(0o600)
             hooks=d/'hooks.json'
             previous=json.loads(hooks.read_text()) if hooks.exists() else {}
             command=shlex.join(['python3','/opt/connector/bin/antigravity-hook.py','--socket','/ipc/agent.sock','--agent-token',t])
@@ -401,9 +401,9 @@ def initialize():
             d=role_home(name)/'.gemini';d.mkdir(exist_ok=True)
             events={'BeforeAgent':'before_agent','AfterTool':'after_tool','AfterAgent':'after_agent'}
             cfg={'mcpServers':{'agents_connector':server},'hooks':{e:[{'matcher':'*','hooks':[{'type':'command','name':'connector-'+k,'command':hook(k,'gemini')}]}] for e,k in events.items()}}
-            settings=d/'settings.json'
-            previous=json.loads(settings.read_text()) if settings.exists() else {}
-            previous.update(cfg);settings.write_text(json.dumps(previous))
+            settings_file=d/'settings.json'
+            previous=json.loads(settings_file.read_text()) if settings_file.exists() else {}
+            previous.update(cfg);settings_file.write_text(json.dumps(previous))
         elif flavour=='mistral':
             # Vibe's native TOML handling uses its existing portable Python 3.12;
             # the host lifecycle CLI also supports RHEL's system Python 3.9.
