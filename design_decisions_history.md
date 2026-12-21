@@ -2,8 +2,7 @@
 
 ## Runtime fixes and automatic approval (2.4.0) — 2026-12-21 20:55 CET
 
-Implementation commit: pending. Source change only; not deployed, not live
-tested. Evidence came from team devteam1 on v49 (2026-12-21 ~20:35 CET).
+Implementation commit: `1d53a03`. Deployment and live test: see the next entries. Evidence came from team devteam1 on v49 (2026-12-21 ~20:35 CET).
 
 - **Container memory** (user decisions 2026-12-21 CET): first "raise the
   container memory usage to 1200MB" for all roles. Codex was then OOM-killed
