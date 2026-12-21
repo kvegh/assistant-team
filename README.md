@@ -214,7 +214,9 @@ As the runtime account on the VM (`sudo -iu ac-agents`; `team` is
    `~/ac-agents/projects/demo/assistant-prompt.md`. The default team uses
    codex-work, which has no saved login on v49 yet.
 3. `team start demo`, `team attach demo lead` (Ctrl-B D detaches),
-   `team watch -f demo` for the discussion, `team status demo`.
+   `team watch -f demo` for the discussion (each message has a colored
+   header and closing line `sender -> receiver`; `-N` counts messages,
+   not lines), `team status demo`.
 4. Read the reports in `projects/demo/operator-reports/`, `team stop demo`.
 
 ## Functional test

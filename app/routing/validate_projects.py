@@ -135,7 +135,10 @@ for role in c.ALL:
   assert sel.select(5);assert 'Live worker discussion' in watcher.stdout.readline()
   # Snapshot streaming start; request delivery uses admin only within our test broker.
   response=rpc(a,{'kind':'tell','from':'builder','to':'reviewer','text':'OFFLINE_PROJECT_EVENT','urgent':False});assert response['kind']!='error'
+  # Header line, message text, closing line (format_watch_message).
+  assert sel.select(5);assert 'builder -> reviewer' in watcher.stdout.readline()
   assert sel.select(5);assert 'OFFLINE_PROJECT_EVENT' in watcher.stdout.readline()
+  assert sel.select(5);assert 'end of' in watcher.stdout.readline()
   with sqlite3.connect(ACCOUNT_HOME/'projects'/b/'db.sqlite') as db:assert db.execute('select count(*) from messages').fetchone()[0]==0
   run([TEAM,'stop',a]);wait_state(a,False);wait_state(b,True)
   run(['systemctl','--user','restart','assistant-connector@'+b+'.target']);wait_state(b,True)

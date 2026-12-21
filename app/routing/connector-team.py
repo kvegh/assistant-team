@@ -894,12 +894,13 @@ def watch_uses_color(stream=None, environment=None):
 
 
 def format_watch_message(message, color=False):
-    """Color routing labels only; retain IDs, correlation and plain message text."""
-    def label(value):
-        text=value if isinstance(value,str) and re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,63}',value) else 'unknown'
-        if not color:return text
-        code=WATCH_ROLE_COLORS.get(text,WATCH_ROLE_COLORS['unknown'])
-        return '\033['+code+'m'+text+'\033[0m'
+    """One message as a header line, the plain message text and a closing line.
+    Header and closing line name sender and receiver, so a long message keeps its
+    routing visible at both ends (user decision 2026-12-21); with color both are
+    bold on the sender's color. IDs and correlation are kept; the text stays plain."""
+    def name(value):
+        return value if isinstance(value,str) and re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,63}',value) else 'unknown'
+    sender=name(message.get('from'));receiver=name(message.get('to') or 'workers')
     identifier=message.get('id')
     identifier=str(identifier) if isinstance(identifier,int) and not isinstance(identifier,bool) else '?'
     correlation=''
@@ -910,7 +911,15 @@ def format_watch_message(message, color=False):
     body=message.get('text','')
     if not isinstance(body,str):body='[invalid message text]'
     body=''.join(ch if ch in '\n\t' or ord(ch)>=32 and not 127<=ord(ch)<=159 else '?' for ch in body)
-    return '['+identifier+']'+correlation+' '+label(message.get('from'))+' -> '+label(message.get('to') or 'workers')+': '+body
+    route=sender+' -> '+receiver
+    header='━━ ['+identifier+']'+correlation+' '+route+' ━━'
+    closing='── end of ['+identifier+'] '+route+' ──'
+    if color:
+        # Bold black text on the sender's color as background (ANSI fg code + 10).
+        code=WATCH_ROLE_COLORS.get(sender,WATCH_ROLE_COLORS['unknown'])
+        paint=lambda text:'\033[1;30;'+str(int(code)+10)+'m'+text+'\033[0m'
+        header,closing=paint(header),paint(closing)
+    return header+'\n'+body+'\n'+closing
 
 
 def watch_history_limit(arguments):

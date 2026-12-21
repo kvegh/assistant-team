@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Watch header and closing line (2.5.0) — 2026-12-21 CET
+
+User decision: `team watch` must always show who talks to whom. The user chose
+option 2 ("Header at the start and at the end of each message ... coloured
+vividly"): each message is a header line `━━ [id] sender -> receiver ━━`, the
+plain text, and a closing line `── end of [id] sender -> receiver ──`; with a
+color terminal both lines are bold on the sender's color. Options considered:
+a prefix on every line, a colored left bar. `-N` still counts messages, not
+lines (user accepted). validate_projects.py reads the new three-line layout.
+
 ## 2.4.1 deployed; devteam1 stop/start verified — 2026-12-21 CET
 
 Job 200 — Deploy Assistant Team (revision `767f4f7`) succeeded 21:15–21:24 CET,
