@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Timestamps in the watch header (2.6.0) — 2026-12-21 CET
+
+User decision: the colored watch header and closing line also show the time.
+The broker stores `created_at` as UTC ISO 8601 with nanoseconds; the watch
+shows it in Austrian time with the CET/CEST label (the VM clock runs in US
+Eastern time), with the date only for messages not from today. Agent choices:
+Europe/Vienna as display zone (workspace timestamp rule); a live event without
+a stored time shows its receipt time; fraction digits are normalized to six
+for Python 3.9.
+
 ## 2.5.2 deployed and verified on v49 — 2026-12-21 CET
 
 Job 210 — Deploy Assistant Team (revision `5a6cb9a`) succeeded 21:55–22:04 CET,

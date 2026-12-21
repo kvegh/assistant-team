@@ -893,6 +893,25 @@ def watch_uses_color(stream=None, environment=None):
     return stream.isatty() and 'NO_COLOR' not in environment and environment.get('TERM')!='dumb'
 
 
+# Watch times in Austrian local time with the CET/CEST label (user decision
+# 2026-12-21); the VM clock may use another zone. The broker stores created_at as
+# UTC ISO 8601 with nanoseconds; Python parses at most microseconds.
+WATCH_TIMEZONE = 'Europe/Vienna'
+def watch_time(value, now=None):
+    import datetime,zoneinfo
+    zone=zoneinfo.ZoneInfo(WATCH_TIMEZONE)
+    now=(now or datetime.datetime.now(datetime.timezone.utc)).astimezone(zone)
+    try:
+        # Python 3.9 fromisoformat needs exactly 3 or 6 fraction digits.
+        text=re.sub(r'\.(\d+)',lambda m:'.'+(m.group(1)+'000000')[:6],str(value)).replace('Z','+00:00')
+        moment=datetime.datetime.fromisoformat(text).astimezone(zone)
+    except (TypeError,ValueError):
+        # A live event without a stored time: show the receipt time instead.
+        moment=now
+    pattern='%H:%M:%S %Z' if moment.date()==now.date() else '%Y-%m-%d %H:%M:%S %Z'
+    return moment.strftime(pattern)
+
+
 def format_watch_message(message, color=False):
     """One message as a header line, the plain message text and a closing line.
     Header and closing line name sender and receiver, so a long message keeps its
@@ -912,8 +931,9 @@ def format_watch_message(message, color=False):
     if not isinstance(body,str):body='[invalid message text]'
     body=''.join(ch if ch in '\n\t' or ord(ch)>=32 and not 127<=ord(ch)<=159 else '?' for ch in body)
     route=sender+' -> '+receiver
-    header='━━ ['+identifier+']'+correlation+' '+route+' ━━'
-    closing='── end of ['+identifier+'] '+route+' ──'
+    sent=watch_time(message.get('created_at'))
+    header='━━ ['+identifier+'] '+sent+correlation+'  '+route+' ━━'
+    closing='── end of ['+identifier+'] '+sent+'  '+route+' ──'
     if color:
         # Bold black text on the sender's color as background (ANSI fg code + 10).
         code=WATCH_ROLE_COLORS.get(sender,WATCH_ROLE_COLORS['unknown'])
@@ -945,7 +965,7 @@ def watch_snapshot(limit):
         db.row_factory=sqlite3.Row
         db.execute('BEGIN')
         cutoff=db.execute('SELECT COALESCE(MAX(id),0) FROM messages').fetchone()[0]
-        rows=db.execute('SELECT id,from_agent AS "from",to_agent AS "to",text,ask_id,in_reply_to FROM messages WHERE id<=? ORDER BY id DESC LIMIT ?',(cutoff,limit)).fetchall()
+        rows=db.execute('SELECT id,from_agent AS "from",to_agent AS "to",text,ask_id,in_reply_to,created_at FROM messages WHERE id<=? ORDER BY id DESC LIMIT ?',(cutoff,limit)).fetchall()
     return [dict(row) for row in reversed(rows)],cutoff
 
 
