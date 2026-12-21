@@ -55,7 +55,7 @@ def check_version1(name):
  lead=(path/'profiles/orchestrator/workspace/CLAUDE.md').read_text();assert 'orchestrator (lead)' in lead and 'private-connector' not in lead
  assert not (path/'profiles/private-connector').exists(),'version 1 connector roles must be skipped'
  state=subprocess.run([TEAM,'status',name],env=ENV,capture_output=True,text=True,check=True).stdout.splitlines()
- assert state[1].startswith('orchestrator (lead):') and any(line.startswith('reviewer: not created / not in project config') for line in state),state
+ assert state[1].startswith('orchestrator (lead):') and state[-1]=='Old role files (not in config): lead, reviewer',state
  assert config_path(name).read_bytes()==original
 def main():
  baseline=subprocess.check_output(['podman','ps','--format','{{.Names}}'],env=ENV,text=True)

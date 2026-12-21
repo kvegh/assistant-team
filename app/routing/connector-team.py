@@ -43,6 +43,26 @@ LEAD = ALL[0] if ALL else None
 VISIBLE = [role.name for role in TEAM if role.visible]
 READERS = [role.name for role in TEAM if role.report]
 VERSIONS = {'claude':'2.1.292', 'codex':'0.160.1', 'gemini':'0.63.0', 'mistral':'2.26.0'}
+# Memory limit per role container, in MiB (user decisions 2026-12-21): Codex
+# 0.160.1 was OOM-killed at 768m (~770 MB at start) and again at 1200m (~1.2 GB
+# while working, with plugins and sub-agents still on), so Codex gets 3 GiB; the
+# other CLIs use ~70-230 MB and get 1200 MiB. Podman's default swap handling is kept.
+CONTAINER_MEMORY_MIB = {'codex':3072}
+DEFAULT_CONTAINER_MEMORY_MIB = 1200
+def container_memory_mib(flavour):return CONTAINER_MEMORY_MIB.get(flavour,DEFAULT_CONTAINER_MEMORY_MIB)
+# Codex 0.160.1 syncs the OpenAI curated plugin marketplace (github.com/openai/
+# plugins, ~120 MB; HTTP zipball fallback held in memory) and remote plugin
+# bundles at every start (codex-rs/core-plugins/src/startup_sync.rs, all gated
+# by features.plugins in manager.rs). Team roles use only the connector MCP
+# server, so plugins are off. Documented key: features.plugins in
+# https://developers.openai.com/codex/config-reference . Passed as -c so that
+# existing role homes (config.toml is written only once) get it as well.
+CODEX_NO_PLUGINS = ['-c','features.plugins=false']
+# No Codex sub-agents (user decision 2026-12-21): the team itself provides the
+# parallel workers, and sub-agents multiplied Codex memory in one container.
+# features.multi_agent enables the collab (spawn agent) tools, stable and on by
+# default in 0.160.1 (codex-rs/features/src/lib.rs, key "multi_agent").
+CODEX_NO_SUBAGENTS = ['-c','features.multi_agent=false']
 
 def role_directory(name, kind):
     base=PROFILES/name
@@ -180,7 +200,7 @@ def managed_codex_hooks(result, current_token):
 def prepare_codex_hooks(name):
     """Ask the installed CLI for its hashes; retain its sandbox and tool approvals."""
     if not PROJECT:return
-    process=subprocess.Popen(['podman','exec','-i',container(name),'codex','app-server','--stdio'],
+    process=subprocess.Popen(['podman','exec','-i',container(name),'codex','app-server',*CODEX_NO_PLUGINS,*CODEX_NO_SUBAGENTS,'--stdio'],
                              stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
     selector=selectors.DefaultSelector();selector.register(process.stdout,selectors.EVENT_READ)
     buffer=b'';deadline=time.monotonic()+45;sequence=0
@@ -580,11 +600,22 @@ def start_container(name):
                 if current not in ['bash','sh']:raise ValueError('Private reader has active work; refusing container replacement')
                 run(['podman','rm','--force',c],stdout=subprocess.DEVNULL);exists=False
     if exists:
+        # Containers created before a limit or environment change are recreated
+        # when stopped (homes and workspaces are bind mounts; the rootfs is
+        # read-only). A running container is kept until the project restarts.
+        inspected=json.loads(subprocess.check_output(['podman','inspect',c],text=True))[0]
+        current=(inspected['HostConfig'].get('Memory')==container_memory_mib(spec['flavour'])*1024**2
+                 and 'LANG=C.UTF-8' in (inspected['Config'].get('Env') or []))
+        if not current and not inspected['State']['Running']:
+            run(['podman','rm',c],stdout=subprocess.DEVNULL);exists=False
+    if exists:
         run(['podman','start',c],stdout=subprocess.DEVNULL)
         wait_for_native_session(c,restore=True)
         return
     uid=os.getuid()
-    cmd=['podman','run','-d','--name',c,'--userns=keep-id:uid=1000,gid=1000','--user','1000:1000','--read-only','--cap-drop=all','--security-opt=no-new-privileges','--memory=768m','--cpus=1','--pids-limit=256','--network=slirp4netns:allow_host_loopback=false','--tmpfs','/tmp:rw,nosuid,nodev,size=128m','--tmpfs','/run:rw,nosuid,nodev,size=16m','-e','HOME=/home/agent','-e','TERM=xterm-256color','-w','/workspace','-v',str(role_home(name))+':/home/agent:Z','-v',str(role_workspace(name))+':/workspace:Z','-v',str(p/'ipc')+':/ipc:Z','-v',str(INSTALL_ROOT/'bin')+':/opt/connector/bin:ro,z','localhost/assistant-connector-'+spec['flavour']+':'+VERSIONS[spec['flavour']],'/bin/sh','-c','tmux new-session -d -s native -n agent && exec sleep infinity']
+    # LANG: tmux draws non-ASCII as "_" without a UTF-8 locale; C.UTF-8 is built into
+    # the Debian bookworm glibc of all harness images (python:3.12-slim sets it too).
+    cmd=['podman','run','-d','--name',c,'--userns=keep-id:uid=1000,gid=1000','--user','1000:1000','--read-only','--cap-drop=all','--security-opt=no-new-privileges','--memory='+str(container_memory_mib(spec['flavour']))+'m','--cpus=1','--pids-limit=256','--network=slirp4netns:allow_host_loopback=false','--tmpfs','/tmp:rw,nosuid,nodev,size=128m','--tmpfs','/run:rw,nosuid,nodev,size=16m','-e','HOME=/home/agent','-e','TERM=xterm-256color','-e','LANG=C.UTF-8','-w','/workspace','-v',str(role_home(name))+':/home/agent:Z','-v',str(role_workspace(name))+':/workspace:Z','-v',str(p/'ipc')+':/ipc:Z','-v',str(INSTALL_ROOT/'bin')+':/opt/connector/bin:ro,z','localhost/assistant-connector-'+spec['flavour']+':'+VERSIONS[spec['flavour']],'/bin/sh','-c','tmux new-session -d -s native -n agent && exec sleep infinity']
     if spec['flavour']=='codex':
         cmd[3:3]=['--security-opt=label=type:ac_agents_codex.process']
     agy=antigravity_executable(name)
@@ -651,6 +682,29 @@ def seed_auth(name):
         current.setdefault('security',{}).setdefault('auth',{})['selectedType']='oauth-personal'
         config.write_text(json.dumps(current));config.chmod(0o600)
 
+def native_command(name, prefix, cmd):
+    """Pane command line: the native CLI, relaunched once after a clean exit.
+
+    A CLI that ends with status 0 by itself (Claude Code exits 0 after its
+    "Restarting Claude Code to apply the new model" self-restart) would leave
+    a dead pane. Relaunch it once, resuming the conversation that
+    native-sessions.py resolves at that moment. A non-zero status, a signal
+    (for example the OOM killer) or a second exit stays visible in the dead
+    pane for team status; there is no loop.
+    """
+    resume=session_arguments(name)
+    if not PROJECT:return shlex.join(prefix+cmd+resume)
+    vendor,account=session_profile(name)
+    lookup=shlex.join(['python3','/opt/connector/bin/native-sessions.py','resume-args',vendor,account,name])
+    # Resume arguments are validated flag/ID tokens, so word splitting of $resume is intended.
+    # A CLI killed by a signal (status 128+N) re-raises it, so tmux and team status
+    # still report "killed (signal N)" instead of the shell's exit status.
+    script=('"$@" '+shlex.join(resume)+'; rc=$?; [ "$rc" -gt 128 ] && kill -$((rc-128)) $$; '
+            '[ "$rc" -eq 0 ] || exit "$rc"; '
+            'resume=$('+lookup+') || exit "$rc"; '
+            'echo "[team] The native CLI exited cleanly; relaunching it once."; exec "$@" $resume')
+    return shlex.join(prefix+['sh','-c',script,'sh']+cmd)
+
 def launch(name):
     if (PROFILES/name/'launched').exists():
         dead=subprocess.check_output(['podman','exec',container(name),'tmux','display-message','-p','-t','native:agent','#{pane_dead}'],text=True).strip()
@@ -662,8 +716,24 @@ def launch(name):
     # Codex hooks and Mistral readiness exist only for broker-registered (visible) roles.
     if PROJECT and flavour=='codex' and name in VISIBLE:prepare_codex_hooks(name)
     apply_prompts()
-    cmd={'claude':['claude','--mcp-config','/home/agent/mcp.json','--settings','/home/agent/settings.json'],'codex':['codex','--no-daemon','-c','check_for_update_on_startup=false','--sandbox','workspace-write','--ask-for-approval','on-request'],'gemini':['gemini'],'mistral':['vibe']}[flavour]
+    # Automatic approval for every worker (user decision 2026-12-21), with an
+    # automatic reviewer where the pinned CLI offers one; sandboxes stay as they are.
+    # Claude 2.1.292: auto mode, a classifier reviews each action
+    #   (https://code.claude.com/docs/en/permission-modes).
+    # Codex 0.160.1: Auto-review subagent decides the on-request escalations; the
+    #   workspace-write sandbox stays offline (approvals_reviewer in
+    #   https://developers.openai.com/codex/config-reference, /codex/sandboxing/auto-review).
+    # Gemini CLI 0.63.0: yolo, plain auto-approval; it has no reviewer mode
+    #   (--approval-mode in docs/reference/configuration.md; /workspace is trusted).
+    # Mistral Vibe 2.26.0: --auto-approve, plain auto-approval; its smart-approve
+    #   classifier still asks a human for risky calls and would block an unattended pane.
+    claude_auto=['--permission-mode','auto']
+    cmd={'claude':['claude','--mcp-config','/home/agent/mcp.json','--settings','/home/agent/settings.json',*claude_auto],
+         'codex':['codex','--no-daemon','-c','check_for_update_on_startup=false',*CODEX_NO_PLUGINS,*CODEX_NO_SUBAGENTS,'--sandbox','workspace-write','--ask-for-approval','on-request','-c','approvals_reviewer="auto_review"'],
+         'gemini':['gemini','--approval-mode=yolo'],'mistral':['vibe','--auto-approve']}[flavour]
     if antigravity_executable(name) is not None:
+        # Antigravity 1.3.1 has no reviewed auto mode (--mode=auto needs 1.3.5+) and
+        # its plain skip-permissions also disables its own sandbox: left unchanged.
         cmd=['/opt/antigravity/agy']
         vertex_command=['env','-u','ANTHROPIC_API_KEY','-u','ANTHROPIC_AUTH_TOKEN','-u','CLAUDE_CODE_OAUTH_TOKEN','-u','OPENAI_API_KEY','-u','MISTRAL_API_KEY', '-u','GEMINI_API_KEY','-u','GOOGLE_API_KEY','-u','GOOGLE_GENAI_USE_VERTEXAI','-u','GOOGLE_CLOUD_PROJECT','-u','GOOGLE_CLOUD_LOCATION','-u','GOOGLE_APPLICATION_CREDENTIALS','-u','GOOGLE_GENAI_USE_GCA','-u','GEMINI_MODEL','AGY_CLI_DISABLE_AUTO_UPDATE=true']
     elif flavour in ['claude','gemini'] and spec.get('auth_directory',flavour+'-work')==flavour+'-work':
@@ -674,13 +744,12 @@ def launch(name):
         vertex_command=['env','-u','ANTHROPIC_API_KEY','-u','ANTHROPIC_AUTH_TOKEN','-u','CLAUDE_CODE_OAUTH_TOKEN','-u','GOOGLE_API_KEY','-u','GEMINI_API_KEY',*[key+'='+value for key,value in provider.items()]]
     elif flavour=='mistral':vertex_command=['env','-u','MISTRAL_API_KEY','VIBE_HOME=/home/agent/.vibe']
     else:vertex_command=[]
-    if name in READERS:cmd=['claude','--strict-mcp-config','--mcp-config','/home/agent/reader-mcp.json','--settings','/home/agent/reader-settings.json','--tools','Read,Grep,Glob,Write']
+    if name in READERS:cmd=['claude','--strict-mcp-config','--mcp-config','/home/agent/reader-mcp.json','--settings','/home/agent/reader-settings.json','--tools','Read,Grep,Glob,Write',*claude_auto]
     # Hidden workers have no connector MCP server or hooks (initialize() writes them for visible roles).
-    elif name not in VISIBLE and flavour=='claude':cmd=['claude']
-    cmd+=session_arguments(name)
+    elif name not in VISIBLE and flavour=='claude':cmd=['claude',*claude_auto]
     run(['podman','exec',container(name),'tmux','set-option','-g','remain-on-exit','on'])
-    # Operator launch is explicit; never supply a work prompt or bypass approval.
-    run(['podman','exec',container(name),'tmux','respawn-pane','-k','-t','native:agent',shlex.join(vertex_command+cmd)])
+    # Operator launch is explicit; never supply a work prompt.
+    run(['podman','exec',container(name),'tmux','respawn-pane','-k','-t','native:agent',native_command(name,vertex_command,cmd)])
     if PROJECT and flavour=='mistral' and name in VISIBLE:
         response=rpc({'kind':'set_agent_state','agent_token':token(name),'state':'idle'})
         if response.get('kind')=='error':raise ValueError('Could not initialize Mistral broker readiness')

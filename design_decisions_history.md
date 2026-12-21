@@ -1,5 +1,83 @@
 # Design decisions history
 
+## Runtime fixes and automatic approval (2.4.0) — 2026-12-21 20:55 CET
+
+Implementation commit: pending. Source change only; not deployed, not live
+tested. Evidence came from team devteam1 on v49 (2026-12-21 ~20:35 CET).
+
+- **Container memory** (user decisions 2026-12-21 CET): first "raise the
+  container memory usage to 1200MB" for all roles. Codex was then OOM-killed
+  again at 1200m while working (anon RSS ~1.2 GB, sub-agents active), and the
+  user decided "set codex for 3G each"; the other roles keep 1200m. Codex
+  0.160.1 was first killed at 768m (anon RSS ~770 MB); Claude roles used
+  ~70–230 MB. `CONTAINER_MEMORY_MIB` in `connector-team.py`. Before this
+  deployment the 1200m limit was applied by hand to the running devteam1
+  containers (`podman update`) as a temporary workaround.
+- **No Codex sub-agents** (user decision 2026-12-21 CET, "Tell them not to
+  use sub agents"): `-c features.multi_agent=false`, the key of the collab
+  tools, stable and on by default in 0.160.1 (`codex-rs/features/src/lib.rs`).
+- **Codex automatic reviewer may approve escalations** (user decision
+  2026-12-21 CET, "Decision 2: A, allow"): `approvals_reviewer="auto_review"`
+  may approve commands outside the workspace-write sandbox, including network
+  access (for example `git clone`), without a human.
+  Agent choice: a stopped container created with other limits (or without
+  `LANG`) is recreated on the next start; a running one is kept until the
+  project restarts. Homes and workspaces are bind mounts, so no data is lost.
+- **Codex plugins off** (agent choice, within the coordinator's task to
+  disable the start-up download if a documented setting exists). The Codex
+  0.160.1 source (`codex-rs/core-plugins/src/startup_sync.rs`, `manager.rs`)
+  syncs the curated marketplace `github.com/openai/plugins` (~120 MB; git,
+  then an in-memory HTTP zipball, then an export archive) and remote plugin
+  bundles at start, all gated by `features.plugins` (documented in the Codex
+  config reference). That this sync caused the ~500 MB traffic and the
+  memory peak is an inference from the source, not a live measurement.
+  Passed as `-c features.plugins=false` to the TUI and the hook-setup app
+  server instead of `config.toml`, because `config.toml` is written only
+  once and existing role homes would not get it.
+- **Gemini resume only with a turn** (coordinator task; implementation
+  details are agent choices). Gemini CLI 0.63 writes a metadata-only session
+  file at start, and `--resume` accepts only sessions with resumable content
+  (`packages/cli/src/utils/sessionUtils.ts`, `chatRecordingService.ts`).
+  `native-sessions.py` accepted the metadata, so a restart without turns ran
+  `gemini --resume <id>` and the pane exited with status 42. Now the session
+  file is replayed like Gemini does (messages, rewinds, checkpoints) and only
+  sessions with a resumable user or model message count. A saved pointer to
+  an existing empty session becomes pending, so the role starts fresh
+  instead of failing. Claude already requires a user/assistant entry; Codex
+  creates its rollout only at the first turn, so the same risk there is
+  lower (not live verified).
+- **Relaunch once after a clean exit** (coordinator task; agent choice of
+  the mechanism). Claude Code printed "Restarting Claude Code to apply the
+  new model…" and the pane died with status 0. The pane command is now a
+  small `sh -c` wrapper: on status 0 it asks `native-sessions.py resume-args`
+  for the current resume arguments and starts the CLI once more. Non-zero
+  status, signals and a second exit stay visible. Tradeoff: a deliberate
+  `/exit` is also relaunched once. Why Claude 2.1.292 exits with 0 there is
+  not confirmed (the 2.1.316 binary relaunches a child and exits with the
+  child's status).
+- **Automatic approval for all workers** (user decision 2026-12-21 CET; the
+  per-tool modes are agent choices from the pinned versions' docs and
+  source): Claude `--permission-mode auto` (classifier review); Codex keeps
+  `--sandbox workspace-write --ask-for-approval on-request` and adds
+  `approvals_reviewer="auto_review"` (reviewer subagent); Gemini
+  `--approval-mode=yolo` (no reviewer mode in 0.63; the optional Conseca
+  checker is not enabled); Mistral Vibe `--auto-approve` (its
+  `--smart-approve` still asks a human for risky calls, which blocks an
+  unattended pane); Antigravity 1.3.1 unchanged (`--mode=auto` needs 1.3.5+,
+  and skip-permissions would disable its own sandbox). Open user decision:
+  the Codex reviewer can approve escalations, including network access for
+  a command; a deny rule or granular policy would block that.
+- **`team status` native state and compact old roles** (coordinator task):
+  one shared function reads the pane state for attach and status; removed
+  roles without a running container are listed on one line.
+- **UTF-8** (coordinator task): `LANG=C.UTF-8` in every container (built into
+  the Debian bookworm glibc of all images); `team attach` uses `tmux -u`.
+- **Idle test of the real CLIs** (coordinator task; agent choice: a separate
+  script `validate_native_idle.py` instead of extending the dummy-harness
+  test). One role per vendor with saved credentials, launched through
+  `team`, no prompt, alive after 150 s; about 3 minutes; skippable with
+  `assistant_team_test_native_idle=false`.
+
 ## Do not lock the runtime account password (2.3.2) — 2026-12-21 CET
 
 User decision: the deployment must not lock the `ac-agents` password. Before,

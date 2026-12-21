@@ -13,7 +13,55 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.3.0 (2026-12-21 CET)
+## Current state — 2.4.0 (2026-12-21 CET)
+
+Source **2.4.0** fixes runtime problems seen on v49 (team devteam1) and
+starts all workers in automatic approval mode. Checked locally only (Python
+compile, pure-Python checks, Ansible syntax check); **not yet deployed**.
+
+- **Resource limits**: Codex role containers have `--memory=3072m`, all
+  others `--memory=1200m` (was 768m for all), plus `--cpus=1`,
+  `--pids-limit=256`, a read-only root file system and `/tmp` tmpfs 128m.
+  Codex 0.160.1 was OOM-killed at 768m (~770 MB at start) and at 1200m
+  (~1.2 GB while working); Claude roles use ~70–230 MB. Codex runs without
+  plugins (no start-up download) and without sub-agents
+  (`features.multi_agent=false`). A stopped container that was created with other
+  limits is recreated on the next start; a running one keeps its limits until
+  the project is stopped and started.
+- **Codex plugins off**: Codex starts with `-c features.plugins=false`. Codex
+  0.160.1 otherwise syncs the OpenAI curated plugin marketplace and remote
+  plugin bundles at every start (the likely cause of ~500 MB traffic and the
+  memory peak; inferred from the Codex source, not measured live). Team roles
+  use only the connector MCP server.
+- **Gemini resume**: a Gemini session is resumed only when it holds a real
+  turn. Gemini 0.63 writes a metadata-only session file at start; resuming it
+  failed with "No previous sessions found for this project" (exit 42).
+- **Clean exit**: when a native CLI exits with status 0 by itself (Claude
+  Code self-restart after a model change), the pane relaunches it once with
+  the current resume arguments. Other exits stay visible.
+- **Automatic approval** (user decision 2026-12-21): Claude
+  `--permission-mode auto` (classifier review); Codex keeps the offline
+  `workspace-write` sandbox and `on-request`, with
+  `approvals_reviewer="auto_review"` (reviewer subagent); Gemini
+  `--approval-mode=yolo` and Mistral Vibe `--auto-approve` (plain
+  auto-approval, no reviewer in these versions); Antigravity 1.3.1 unchanged
+  (no reviewed auto mode before 1.3.5).
+- **`team status`** shows the native CLI state per running role
+  (`native: running`, `exited (status N)`, `killed (signal N)`,
+  `no session`); old role files not in the config are listed on one line.
+- **UTF-8**: containers get `LANG=C.UTF-8`; `team attach` uses `tmux -u`.
+
+Known issues:
+
+- The Codex auto-reviewer can approve sandbox escalations, including
+  network access for a command (for example `git clone`), without a human.
+  The user accepted this on 2026-12-21.
+- Why Claude Code 2.1.292 exited with status 0 after its restart message is
+  not confirmed; the relaunch handles the symptom.
+- A clean `/exit` in a pane is also relaunched once.
+
+### Earlier state — 2.3.0
+
 
 Source **2.3.0** adds **flexible roles** (application feature): every project
 has its own ordered roles in `projects/<name>/project.<name>.config`; the
@@ -185,8 +233,15 @@ run and job template "Assistant Team - Functional Test".
   hidden worker — starts one container per role, checks broker registration
   of the visible roles, the roster text, shared and private mounts, broker
   messages, the live stream, the summarizer report and stop/restart
-  isolation, then removes them. No logins and no model calls; a saved login
-  is not tested. Pass/fail is the job status.
+  isolation, then removes them. No logins and no model calls.
+- `validate_native_idle.py` (about 3 minutes; skip with
+  `assistant_team_test_native_idle=false`): one disposable project with one
+  role per vendor that has saved credentials (others are skipped with a
+  `SKIP` line) is started and launched through `team`, with the real CLIs,
+  limits and launch flags. No prompt is sent. After 150 s every role must show
+  `native: running` in `team status`; then the project and its copied
+  credentials are removed. It does not verify model access. Pass/fail is the
+  job status.
 
 ## Configuration (private repository)
 

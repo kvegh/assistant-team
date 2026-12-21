@@ -315,6 +315,17 @@ def verify_project(name):
     if not (path/'initialized').is_file():raise ValueError('Project is not initialized; create-project NAME first')
     return path
 
+def native_session_state(container):
+    """Read the native pane of a running container: running, exited (status N), killed (signal N), no session or unknown."""
+    pane=subprocess.run(['podman','exec',container,'tmux','display-message','-p','-t','native:agent',
+                         '#{pane_dead} #{pane_dead_status} #{pane_dead_signal}'],capture_output=True,text=True)
+    # tmux exits 1 when the server, session or window is missing; podman exec failures use 125-127.
+    if pane.returncode==1:return 'no session'
+    dead,status,signal=(pane.stdout.strip('\n').split(' ')+['',''])[:3]
+    if pane.returncode or dead not in ['0','1']:return 'unknown'
+    if dead=='0':return 'running'
+    return 'killed (signal '+signal+')' if signal else 'exited (status '+status+')' if status else 'exited'
+
 def attach_role(name,role,core):
     """Attach only to a live native session; never start work implicitly."""
     try:phase=container_phase(name,role)
@@ -327,15 +338,15 @@ def attach_role(name,role,core):
         command='team launch '+name+' '+role if state in ['running','partial'] else 'team start '+name
         raise ValueError('Cannot attach: role '+role+' in project '+name+' is not running. Run: '+command)
     container=core.container(role)
-    session=subprocess.run(['podman','exec',container,'tmux','has-session','-t','native'],capture_output=True,text=True)
-    if session.returncode:
+    native=native_session_state(container)
+    if native=='no session':
         raise ValueError('Role '+role+' has no available native tmux session. Check: team status '+name)
-    pane=subprocess.run(['podman','exec',container,'tmux','display-message','-p','-t','native:agent','#{pane_dead}'],capture_output=True,text=True)
-    if pane.returncode or pane.stdout.strip() not in ['0','1']:
+    if native=='unknown':
         raise ValueError('Cannot verify the native session for role '+role+'. Check: team status '+name)
-    if pane.stdout.strip()=='1':
-        raise ValueError('Native session for role '+role+' has exited. Run: team launch '+name+' '+role)
-    try:core.run(['podman','exec','-it',container,'tmux','attach-session','-t','native'])
+    if native!='running':
+        raise ValueError('Native session for role '+role+' is not running ('+native+'). Run: team launch '+name+' '+role)
+    # tmux -u: the client declares UTF-8, so non-ASCII is drawn instead of "_" when LANG is unset.
+    try:core.run(['podman','exec','-it',container,'tmux','-u','attach-session','-t','native'])
     except subprocess.CalledProcessError:
         raise ValueError('Could not attach to role '+role+'; its session may have stopped. Check: team status '+name) from None
 
@@ -390,7 +401,7 @@ def launch_all(name):
     core.apply_prompts()
     for role in core.ALL:
         core.launch(role);(core.PROFILES/role/'launched').touch()
-    print(str(len(core.ALL))+' native sessions started; saved conversations resumed where available. No initial task prompt sent; native approvals remain enabled.')
+    print(str(len(core.ALL))+' native sessions started; saved conversations resumed where available. No initial task prompt sent; workers use automatic approval modes.')
 
 def stop_containers(name):
     core=load(name)
@@ -613,14 +624,19 @@ def role_model_metadata(core, role):
 def status(name):
     core=load(name)
     print('Project '+name+': '+project_summary(name))
+    old=[]
     for role in core.present_roles():
         found=subprocess.run(['podman','inspect','--format','{{.State.Status}}',core.container(role)],capture_output=True,text=True)
         state=found.stdout.strip() if found.returncode==0 else 'not created'
+        if state=='running':state+=' / native: '+native_session_state(core.container(role))
         if role not in core.ALL:
-            print(role+': '+state+' / not in project config (removed role; its files are kept)');continue
+            if found.stdout.strip()=='running':print(role+': '+state+' / not in project config (removed role; its files are kept)')
+            else:old.append(role)
+            continue
         kind=' (lead)' if role==core.LEAD else ' (report)' if role in core.READERS else ' (hidden)' if role not in core.VISIBLE else ''
         profile,model=role_model_metadata(core,role) if (core.PROFILES/role/'profile.json').is_file() else ('not prepared','unknown')
         print(role+kind+': '+state+' / '+profile+' / model: '+model+(' / native launch requested' if (core.PROFILES/role/'launched').exists() else ''))
+    if old:print('Old role files (not in config): '+', '.join(old))
 
 def unarchive(archive):
     spec=importlib.util.spec_from_file_location('project_unarchive',INSTALL/'routing/unarchive-project.py')

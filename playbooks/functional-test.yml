@@ -10,7 +10,14 @@
 #      are created, started (one container per role), exchange broker
 #      messages, write the operator reports, are stopped and destroyed; a
 #      version 1 project config is read without starting it; existing
-#      projects and containers are left alone.
+#      projects and containers are left alone;
+#   4. validate_native_idle.py (application): one disposable project with
+#      one role per vendor that has saved credentials starts the REAL CLIs
+#      with the normal limits and launch flags, sends no prompt, and checks
+#      after 150 s that every native CLI still runs (catches start-up
+#      crashes such as an OOM kill). Vendors without credentials are skipped
+#      with a message. About 3 minutes; set
+#      assistant_team_test_native_idle=false to skip it.
 # Fails on the first step that does not hold.
 #
 # Host variable: assistant_team_user (runtime account), from the AAP
@@ -59,3 +66,17 @@
           ansible.builtin.command:
             argv: [python3, "{{ root }}/agent-connector/routing/validate_projects.py"]
           changed_when: false
+
+        - name: Real native CLIs stay alive while idle (no prompt; credentialed vendors only)
+          ansible.builtin.command:
+            argv: [python3, "{{ root }}/agent-connector/routing/validate_native_idle.py"]
+          register: test_native_idle
+          changed_when: false
+          when: assistant_team_test_native_idle | default(true) | bool
+          # Bounded: create/start/launch, a 150 s idle wait, status, destroy.
+          timeout: 900
+
+        - name: Show the native idle check result
+          ansible.builtin.debug:
+            var: test_native_idle.stdout_lines
+          when: test_native_idle is not skipped

@@ -154,6 +154,83 @@ def _uuid(value):
         return None
 
 
+def _gemini_text(content):
+    """Text of a stored Gemini part list, as partListUnionToString reads text parts."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, dict):
+        return content.get('text', '') if isinstance(content.get('text'), str) else ''
+    if isinstance(content, list):
+        return ''.join(_gemini_text(part) for part in content)
+    return ''
+
+
+def _gemini_resumable_message(message):
+    """Mirror Gemini CLI 0.63 isResumableMessageRecord (chatRecordingService.ts)."""
+    text = _gemini_text(message.get('content')).strip()
+    if message.get('type') == 'user':
+        return bool(text) and not text.startswith(('/', '?', '<session_context>', '<hook_context>'))
+    if message.get('type') == 'gemini':
+        return bool(text or message.get('toolCalls') or message.get('thoughts'))
+    return False
+
+
+def _gemini_sessions(home):
+    """Map main Gemini sessions of this workspace to whether Gemini can resume them.
+
+    Gemini 0.63 writes a session file at startup that holds only metadata; its
+    --resume lists only sessions with resumable content (getAllSessionFiles in
+    packages/cli/src/utils/sessionUtils.ts) and exits with "No previous sessions
+    found" otherwise. Replay messages, $rewindTo and $set.messages checkpoints
+    like loadConversationRecord so such a startup-only file is not resumed.
+    """
+    base = safe_file(home, home / '.gemini/tmp')
+    project_hash = hashlib.sha256(WORKSPACE.encode()).hexdigest()
+    sessions = {}
+    # Deliberately do not recurse into nested subagent histories.
+    for path in base.glob('*/chats/session-*'):
+        if path.suffix not in ('.json', '.jsonl'):
+            continue
+        safe_file(home, path)
+        metadata, messages = {}, {}
+
+        def add(records):
+            for message in records:
+                if isinstance(message, dict) and isinstance(message.get('id'), str):
+                    messages[message['id']] = message
+        try:
+            with path.open(encoding='utf-8') as stream:
+                records = [json.load(stream)] if path.suffix == '.json' else [
+                    json.loads(line) for line in stream if line.strip()]
+        except (OSError, ValueError) as exc:
+            raise SessionError('Cannot read Gemini conversation metadata') from exc
+        for record in records:
+            if not isinstance(record, dict):
+                raise SessionError('Invalid Gemini conversation metadata')
+            if isinstance(record.get('$rewindTo'), str):
+                ids = list(messages)
+                cut = ids.index(record['$rewindTo']) if record['$rewindTo'] in ids else 0
+                for removed in ids[cut:]:
+                    del messages[removed]
+            elif isinstance(record.get('id'), str):
+                add([record])
+            elif isinstance(record.get('$set'), dict):
+                if isinstance(record['$set'].get('messages'), list):
+                    messages.clear()
+                    add(record['$set']['messages'])
+                metadata.update(record['$set'])
+            elif isinstance(record.get('sessionId'), str) and isinstance(record.get('projectHash'), str):
+                metadata.update(record)
+                if isinstance(record.get('messages'), list):
+                    add(record['messages'])
+        # Legacy JSON had no kind; nested subagents are excluded by location.
+        session_id = _uuid(metadata.get('sessionId'))
+        if session_id and metadata.get('kind', 'main') == 'main' and metadata.get('projectHash') == project_hash:
+            resumable = any(_gemini_resumable_message(message) for message in messages.values())
+            sessions[session_id] = sessions.get(session_id, False) or resumable
+    return sessions
+
+
 def histories(home, vendor):
     """Return eligible main IDs, reading only local metadata, never model APIs."""
     home, vendor = Path(home), provider(vendor)
@@ -179,26 +256,7 @@ def histories(home, vendor):
             except (OSError, ValueError, AttributeError) as exc:
                 raise SessionError('Cannot read Claude conversation metadata') from exc
     elif vendor == 'gemini':
-        base = safe_file(home, home / '.gemini/tmp')
-        project_hash = hashlib.sha256(WORKSPACE.encode()).hexdigest()
-        # Deliberately do not recurse into nested subagent histories.
-        for path in base.glob('*/chats/session-*'):
-            if path.suffix not in ('.json', '.jsonl'):
-                continue
-            safe_file(home, path)
-            try:
-                with path.open(encoding='utf-8') as stream:
-                    entry = json.loads(stream.readline()) if path.suffix == '.jsonl' else json.load(stream)
-            except (OSError, ValueError) as exc:
-                raise SessionError('Cannot read Gemini conversation metadata') from exc
-            if not isinstance(entry, dict):
-                raise SessionError('Invalid Gemini conversation metadata')
-            # Legacy JSON had no kind; nested subagents are excluded by location.
-            if (entry.get('kind', 'main') == 'main'
-                    and entry.get('projectHash') == project_hash):
-                session_id = _uuid(entry.get('sessionId'))
-                if session_id:
-                    found.add(session_id)
+        found = {session_id for session_id, resumable in _gemini_sessions(home).items() if resumable}
     elif vendor == 'mistral':
         base = safe_file(home, home / '.vibe/logs/session')
         for path in base.glob('session_*/meta.json'):
@@ -321,6 +379,11 @@ def capture(home, vendor, account_profile, role, session_id=None):
             return None
         if existing and existing.get('pending'):
             return None  # Exact current native session has not persisted turns.
+        if vendor == 'gemini' and session_id in _gemini_sessions(home):
+            # The native session exists but holds no turn (started, never used):
+            # start fresh instead of a --resume that Gemini rejects (exit 42).
+            _save(home, vendor, account_profile, role, session_id, pending=True)
+            return None
         raise SessionError('Saved native conversation is missing or does not belong to this workspace')
     _save(home, vendor, account_profile, role, session_id)
     return session_id
@@ -429,7 +492,7 @@ def discover_active(home, vendor, native_pid=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('capture-live', 'record-hook'))
+    parser.add_argument('action', choices=('capture-live', 'record-hook', 'resume-args'))
     parser.add_argument('vendor')
     parser.add_argument('account_profile')
     parser.add_argument('role')
@@ -446,6 +509,10 @@ def main():
             session_id = session_identifier(payload.get('session_id'), vendor)
             _save(home, vendor, args.account_profile, args.role, session_id,
                   pending=session_id not in histories(home, vendor))
+        elif args.action == 'resume-args':
+            # Used by the in-pane relaunch after a clean native exit; IDs are
+            # validated tokens, so the shell may split this line safely.
+            print(' '.join(resume_arguments(home, vendor, args.account_profile, args.role)))
         else:
             capture(home, vendor, args.account_profile, args.role, discover_active(home, vendor))
     except (SessionError, ValueError, OSError) as exc:

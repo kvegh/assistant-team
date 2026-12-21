@@ -19,7 +19,10 @@ instead of the eight fixed roles. Example: `security`, `architect`, `coder`,
    goal, splits and assigns work, keeps the discussion bounded). It replaces
    the fixed `orchestrator`.
 3. **Up to 12 workers** per team (containers). The VM has 4 vCPUs and
-   12.5 GiB RAM; each container is limited to 768 MiB and 1 CPU.
+   12.5 GiB RAM; a Codex container is limited to 3 GiB, the others to
+   1200 MiB (768 MiB for all before 2.4.0), each 1 CPU. The limits are
+   ceilings, not reservations: they can exceed the RAM (for example 3 Codex
+   + 5 others = 15 GiB), so many busy Codex roles at once can still exhaust it.
 4. **Changes only while the team is stopped** (add, remove, rename a role or
    change its profile).
 5. **The same profile can serve several workers.** For rotating account

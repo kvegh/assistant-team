@@ -3,6 +3,12 @@
 A team of native AI coding CLIs (Claude Code, Codex, Gemini CLI, Mistral Vibe,
 Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 
+- **2.4.0** (source, not yet deployed): Codex containers 3 GiB, others 1200m;
+  Codex plugins and sub-agents off (OOM); Gemini resumes only sessions with a turn; a clean native
+  exit is relaunched once; all workers start in automatic approval mode
+  (Claude auto, Codex auto-review, Gemini yolo, Vibe auto-approve);
+  `team status` shows the native CLI state; UTF-8 in tmux; new idle test of
+  the real CLIs.
 - **2.3.0** (source, not yet deployed): flexible roles. Each project has its
   own roles in `projects/<name>/project.<name>.config` (role → profile, 1–12,
   first role = lead; optional hidden `summarizer`/`observer`; hidden workers
