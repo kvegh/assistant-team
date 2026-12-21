@@ -1,5 +1,19 @@
 # Design decisions history
 
+## 2.4.0 deployed and verified on v49 — 2026-12-21 CET
+
+Job 194 — Deploy Assistant Team (revision `8e20f4a`) succeeded 21:02–21:11 CET,
+`ok=105 changed=8 failed=0`. The lifecycle test passed. The new real-CLI idle
+test passed for Claude (claude-work), Gemini (gemini-work), Codex (codex-work)
+and Mistral (mistral-priv): all native sessions still ran after 150 s without
+a prompt. The user restarted devteam1 at 21:11 CET; its containers have the
+new limits (Codex 3072 MiB, others 1200 MiB) and a UTF-8 locale.
+Known small issues: `team destroy` failed for the idle test project (the
+script's fallback removed its containers and files; cause not yet known);
+containers ignore SIGTERM, so stops wait 10 s before SIGKILL. Model access is
+still verified only through the user's own team runs. Documentation receipt
+within 2.4.0.
+
 ## Runtime fixes and automatic approval (2.4.0) — 2026-12-21 20:55 CET
 
 Implementation commit: `1d53a03`. Deployment and live test: see the next entries. Evidence came from team devteam1 on v49 (2026-12-21 ~20:35 CET).
