@@ -10,10 +10,11 @@
     name: [slirp4netns, python3, acl, tar]
     state: present
 
+# The deployment does not manage the password (user decision 2026-12-21): a new
+# account has no password until the operator sets one, and reruns keep it.
 - name: Create the runtime account
   ansible.builtin.user:
     name: "{{ assistant_team_user }}"
-    password_lock: true
     shell: /bin/bash
 
 # The user module returns the UID only when one is passed.

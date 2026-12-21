@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Do not lock the runtime account password (2.3.2) — 2026-12-21 CET
+
+User decision: the deployment must not lock the `ac-agents` password. Before,
+`password_lock: true` re-locked it on every run, so a password set by hand was
+locked again (Jobs 169 and 172). Now the user module only creates the account;
+a new account still has no password until the operator sets one, and reruns
+keep a password set by hand. Tradeoff explained to the user: a hand-set
+password is not in the repositories, so a VM rebuild loses it; `sudo -iu` and
+SSH key login were offered as alternatives.
+
 ## 2.3.1 verified on v49 — 2026-12-21 CET
 
 Job 172 — Deploy Assistant Team (revision `9d7d022`) succeeded 17:27–17:33 CET,

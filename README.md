@@ -85,7 +85,8 @@ receipt task from the functional test.
 - **VM**: `assistant-team` on the AutoDeploy hypervisor's internal network,
   in the address range `assistant_team` of the shared AutoDeploy address
   plan. Created by AutoDeploy's shared jobs from the RHEL 9.9 KVM image.
-- **Container host**: the runtime account (`ac-agents`) runs rootless Podman
+- **Container host**: the runtime account (`ac-agents`; the deployment does not
+  set or lock its password) runs rootless Podman
   (certified `podman` role), lingers, has cpu/memory/pids delegated; SELinux
   module `ac_agents_codex` for the Codex sandbox (certified `selinux` role).
 - **Images**: one per harness, `localhost/assistant-connector-<claude|codex|gemini|mistral>:<version>`;
