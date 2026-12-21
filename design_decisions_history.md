@@ -1,5 +1,13 @@
 # Design decisions history
 
+## 2.5.2 deployed and verified on v49 — 2026-12-21 CET
+
+Job 210 — Deploy Assistant Team (revision `5a6cb9a`) succeeded 21:55–22:04 CET,
+`failed=0`. The lifecycle test (including the new watch block) and the real-CLI
+idle test (Claude, Gemini, Codex, Mistral) passed. Still open: `team destroy`
+fails in the idle test cleanup (fallback removal works). Documentation receipt
+within 2.5.2.
+
 ## Fix the buffered watch read in the lifecycle test (2.5.2) — 2026-12-21 CET
 
 Job 207 — Deploy Assistant Team (2.5.1, `ee6a252`) failed again in the
