@@ -1,5 +1,14 @@
 # Design decisions history
 
+## 2.6.0 deployed and verified on v49 — 2026-12-21 CET
+
+Job 214 — Deploy Assistant Team (revision `07f8917`) succeeded 22:15–22:25 CET,
+`failed=0`; the new `connector-team.py` was in place at 22:18:51 CET. Lifecycle
+and real-CLI idle tests passed (Claude, Gemini, Codex, Mistral). Still open:
+`team destroy` fails in the idle test cleanup (fallback removal works);
+`build-info.json` records commit `unknown` (the AAP project checkout has no Git
+metadata). Documentation receipt within 2.6.0.
+
 ## Timestamps in the watch header (2.6.0) — 2026-12-21 CET
 
 User decision: the colored watch header and closing line also show the time.
