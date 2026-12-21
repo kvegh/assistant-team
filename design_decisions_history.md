@@ -1,5 +1,15 @@
 # Design decisions history
 
+## 2.4.1 deployed; devteam1 stop/start verified — 2026-12-21 CET
+
+Job 200 — Deploy Assistant Team (revision `767f4f7`) succeeded 21:15–21:24 CET,
+`failed=0`; lifecycle and real-CLI idle tests passed for Claude, Gemini, Codex
+and Mistral. At the user's request the coordinator stopped and started
+devteam1 (ad hoc command 203, 21:23–21:25 CET): `team stop` succeeded (rc 0),
+and after 60 s all 8 roles showed `native: running`. Still open: `team destroy`
+fails in the idle test cleanup (fallback removal works); containers ignore
+SIGTERM. Documentation receipt within 2.4.1.
+
 ## Codex stop refused with the automatic reviewer (2.4.1) — 2026-12-21 CET
 
 `team stop devteam1` failed: "Multiple active native main conversations were
