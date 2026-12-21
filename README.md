@@ -36,8 +36,13 @@ receipt task from the functional test.
 - Saved logins present for claude-work, claude-priv, gemini-work,
   gemini-priv, codex-priv and mistral-priv; codex-work and mistral-work have
   none. The test makes no model calls: **model access is unverified**.
-- Not yet run: a second "Deploy Assistant Team" run to confirm idempotency,
-  and the 2.2.1 change (test-only cleanup) on AAP.
+- Second run, Job 120 — Deploy Assistant Team (2.2.1, 08:35–08:42 CET):
+  successful, `ok=104 changed=4 failed=0`, functional test passed. Changes:
+  three come from the certified `redhat.rhel_system_roles.selinux` role
+  (temporary directory, module file copy, cleanup on every module load;
+  accepted, not project code), and one from the version files (`VERSION`,
+  `build-info.json`) because 2.2.0 → 2.2.1. A run without a version change
+  is expected to report only the three role changes.
 
 ## Architecture
 

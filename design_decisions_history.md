@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Idempotency check on v49 — 2026-12-21 CET
+
+Job 120 — Deploy Assistant Team (2.2.1, project revision `285ee35`) succeeded
+08:35–08:42 CET with `changed=4`: three changes from the certified selinux
+role's module load (temporary files), one from the version files (expected
+for 2.2.0 → 2.2.1). Agent choice: accept the role behaviour instead of a
+workaround around certified content. Recorded within 2.2.1 (documentation
+receipt, no version increment, as earlier receipts in this history).
+
 ## Verified deployment on v49; remove the last receipt task — 2026-12-21 CET
 
 Deployment of 2.2.0 (project revision `acdb843`) with private 0.6.0 succeeded
