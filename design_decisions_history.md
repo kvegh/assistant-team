@@ -1,5 +1,33 @@
 # Design decisions history
 
+## Install onto the existing AutoDeploy VM — 2026-12-21 CET
+
+User decisions (2026-12-20/21 CET, assistant-team chat):
+- Deploy on a new VM on the hypervisor of v48/v49; the user created the VM
+  `assistant-team` with the shared AutoDeploy jobs on v49 (Define new VM,
+  Deploy defined VMs); Job 109 — Configure RHEL OS registered and updated it.
+- Adapt the existing installer instead of writing a new one: remove the VM
+  parts, keep install and functional test.
+- Use the TRA-dev building blocks of the AutoDeploy use case deployer; keep the
+  credential "Assistant Team inputs" for the saved logins and the Vertex project
+  (simpler options without it were offered and declined).
+- Agent choice, approved by the user: reuse the Base credential
+  "AutoDeploy - Hypervisor SSH" (a separate use case repository cannot read
+  AutoDeploy shared Vault values; copying the key was rejected), move the
+  settings into AAP inventory variables, and drop the proposed `deploy-vars/`
+  folder.
+- Rejected: installing into the TRA-dev VM (size, removal and isolation risks).
+- Open question to the user: a separate login-refresh job; agent view is that
+  one job (optionally with a tag) is enough.
+
+Implementation `691efc5` (2.2.0): `playbooks/aap-infra.yml` becomes
+`playbooks/deploy.yml`; VM creation, VM setup, lifecycle receipts,
+`shutdown.yml`, `retire.yml` and their tests are removed; `community.libvirt`
+and `community.general` leave the requirements. Validation: syntax check with a
+local stub of `podman_image` (the workstation lacks the certified collection),
+expression test of the two inputs. No AAP run of 2.2.0 yet.
+Private companion 0.6.0: `4de7550`. AutoDeploy catalog entry: `95e2ca1`.
+
 ## Publish concise UBI TODO 2.1.2 — 2026-12-13 14:43 CET
 
 Commit `05f02e4b6b79deb80ba7fe695c79b42d04bcf8ff` was independently matched
