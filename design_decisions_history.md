@@ -1,5 +1,13 @@
 # Design decisions history
 
+## 2.3.1 verified on v49 — 2026-12-21 CET
+
+Job 172 — Deploy Assistant Team (revision `9d7d022`) succeeded 17:27–17:33 CET,
+`ok=103 changed=7 failed=0`. The extended functional test passed: version 1
+config and config error message, default team, custom roster with a hidden
+worker, reader isolation, stop/restart isolation (dummy harnesses, no model
+calls). Model access remains unverified. Documentation receipt within 2.3.1.
+
 ## Fix a crash in team create-project (2.3.1) — 2026-12-21 CET
 
 The first v49 run of 2.3.0 (Job 169 — Deploy Assistant Team, from Job 165 —
