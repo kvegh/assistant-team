@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Codex stop refused with the automatic reviewer (2.4.1) — 2026-12-21 CET
+
+`team stop devteam1` failed: "Multiple active native main conversations were
+detected" for architect (Codex). Evidence (read-only, ad hoc command 199): the
+Codex process held two thread-writer locks, the main conversation (`cli`,
+`user`) and an ID that is not in `state_5.sqlite`, most likely the ephemeral
+thread of the `auto_review` approvals reviewer added in 2.4.0. The filter only
+removed known non-main threads. Fix: with more than one lock, keep only the
+confirmed main conversations. Also observed: before 2.4.0 this Codex had
+spawned its own sub-agents named coder, security and architect2, which
+explains the earlier memory growth; `features.multi_agent=false` prevents it.
+
 ## 2.4.0 deployed and verified on v49 — 2026-12-21 CET
 
 Job 194 — Deploy Assistant Team (revision `8e20f4a`) succeeded 21:02–21:11 CET,

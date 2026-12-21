@@ -474,6 +474,12 @@ def discover_active(home, vendor, native_pid=None):
         if database.exists():
             known_ids = {entry['id'] for entry in rows(home, database, 'threads', ('id',))}
             candidates.difference_update(known_ids - histories(home, vendor))
+            # The auto_review approvals reviewer holds a thread-writer lock for an
+            # ephemeral thread that never appears in the threads table. With more
+            # than one lock, keep the confirmed main conversations; a single
+            # unknown lock stays (a new main conversation before its first save).
+            if len(candidates) > 1:
+                candidates.intersection_update(histories(home, vendor))
     if vendor == 'mistral' and candidates:
         eligible = histories(home, vendor)
         base = safe_file(home, home / '.vibe/logs/session')
