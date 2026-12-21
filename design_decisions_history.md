@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Flexible roles and worker count — design direction — 2026-12-21 CET
+
+User decisions: teams need flexible roles and a flexible number of workers;
+a role is name, profile, prompt and visible/hidden; up to 12 workers; the same
+login may serve several workers. Proposals approved by the user: one lead flag
+per team (instead of the fixed orchestrator), changes only while a team is
+stopped, connector roles become normal optional roles. Rejected for now: mapping
+devteam1 onto the eight fixed roles.
+
+Finding: workers get a copy of the profile login (`seed_auth`); for rotating
+account logins (Codex) copies in concurrent use invalidate each other, so the
+design uses one shared login directory per profile (to verify per tool).
+Design: `docs/flexible-roles-design.md` (not implemented, target 2.3.0).
+Version 2.2.2 is documentation only.
+
 ## Idempotency check on v49 — 2026-12-21 CET
 
 Job 120 — Deploy Assistant Team (2.2.1, project revision `285ee35`) succeeded

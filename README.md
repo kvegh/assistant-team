@@ -44,6 +44,12 @@ receipt task from the functional test.
   `build-info.json`) because 2.2.0 → 2.2.1. A run without a version change
   is expected to report only the three role changes.
 
+## Next feature — flexible roles (design)
+
+Teams with their own roles and up to 12 workers: agreed direction and open
+points in [docs/flexible-roles-design.md](docs/flexible-roles-design.md).
+Not implemented; the application still requires the eight fixed roles.
+
 ## Architecture
 
 - **VM**: `assistant-team` on the AutoDeploy hypervisor's internal network,
