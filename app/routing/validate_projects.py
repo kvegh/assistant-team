@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Opt-in disposable, dummy-harness project lifecycle checks; never provider calls."""
-import importlib.util,json,os,pathlib,selectors,shutil,socket,sqlite3,struct,subprocess,sys,time,uuid,pwd,tempfile
+import importlib.util,json,os,pathlib,selectors,shutil,socket,sqlite3,struct,subprocess,sys,time,uuid,pwd,tempfile,signal
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 ACCOUNT_HOME=ROOT.parent
 TEAM=ACCOUNT_HOME/'bin/team'
@@ -137,10 +137,17 @@ for role in c.ALL:
   response=rpc(a,{'kind':'tell','from':'builder','to':'reviewer','text':'OFFLINE_PROJECT_EVENT','urgent':False});assert response['kind']!='error'
   # One message = header line, text (any number of lines), closing line
   # (format_watch_message). Read the whole block up to the closing line.
-  block=[]
-  while not block or 'end of' not in block[-1]:
-   assert sel.select(5) and len(block)<50,block
-   block.append(watcher.stdout.readline())
+  # select() sees only the OS pipe; the first readline() buffers the whole
+  # message in Python, so wait with select() for the first line only and read
+  # the rest directly, bounded by an alarm so the test cannot hang.
+  assert sel.select(5);block=[watcher.stdout.readline()]
+  signal.signal(signal.SIGALRM,lambda *_:(_ for _ in ()).throw(TimeoutError('watch block incomplete: '+repr(block))))
+  signal.alarm(10)
+  try:
+   while 'end of' not in block[-1]:
+    assert len(block)<50,block
+    block.append(watcher.stdout.readline())
+  finally:signal.alarm(0)
   assert 'builder -> reviewer' in block[0] and any('OFFLINE_PROJECT_EVENT' in line for line in block[1:-1]),block
   with sqlite3.connect(ACCOUNT_HOME/'projects'/b/'db.sqlite') as db:assert db.execute('select count(*) from messages').fetchone()[0]==0
   run([TEAM,'stop',a]);wait_state(a,False);wait_state(b,True)

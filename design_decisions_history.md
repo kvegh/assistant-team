@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Fix the buffered watch read in the lifecycle test (2.5.2) — 2026-12-21 CET
+
+Job 207 — Deploy Assistant Team (2.5.1, `ee6a252`) failed again in the
+lifecycle test: the block held only the header line. Cause (confirmed by a
+local simulation): `select()` checks the OS pipe, but the first `readline()`
+already moved the whole message into Python's buffer, so `select()` timed out
+although the lines were there. The same cause explains the 2.5.0 failure.
+Fix: wait with `select()` for the first line only, read the rest directly,
+bounded by a 10 s alarm.
+
 ## Fix the watch block test (2.5.1) — 2026-12-21 CET
 
 Job 204 — Deploy Assistant Team (2.5.0, `5c7a3a8`) installed the software, but
