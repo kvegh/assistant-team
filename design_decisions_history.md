@@ -1,5 +1,17 @@
 # Design decisions history
 
+## Use case deployment creates AAP objects only — 2026-12-22 CET
+
+User decision (2026-12-22, in chat): deploying the assistant-team use case
+with the AutoDeploy deployer creates only the AAP objects; it no longer starts
+the installation. The installation ("Deploy Assistant Team") is started
+separately with a chosen TRA VM, because it stops and resizes that VM.
+Finding (AutoDeploy source): the deployer launches the template "Deploy
+External Prerequirements: <label>" only for the stage `usecase-infra`; the
+stage `aap-content` applies objects only (as the TRA use case does). Plan: the
+private stage moves to `aap-content/` and the workflow is removed. Not yet
+implemented.
+
 ## 2.11.0: UBI 9 images with Red Hat development tools; image revision — 2026-12-22 CET
 
 Implements the user decisions of 2026-12-22 (entries below): the four harness
