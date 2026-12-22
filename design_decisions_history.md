@@ -24,6 +24,12 @@ Headroom (user decision 2026-12-22): the maximum is the sum of the TRA size
 and the assistant-team size, from the AutoDeploy CaC: 2 + 4 vCPU = 6 vCPU,
 8192 + 12800 MiB = 20992 MiB; the disk grows by 40G (20G to 60G) on install.
 Transport (user decision 2026-12-22): no plain HTTP, also not on localhost.
+Resize method (user decision 2026-12-22, supersedes the live-resize direction
+above): cold resize. Installing assistant-team on a TRA VM stops CCNG, shuts
+the VM down, raises vCPU, memory and disk to the sum above, starts it and then
+installs. No headroom at VM definition is needed. The resize belongs to
+AutoDeploy and must run from AAP, not from a session on the TRA VM. Agent
+proposal: check the hypervisor's free memory before the resize.
 
 Expected effects (not yet implemented): no separate VM (frees 12.8 GiB on
 `ahvb`); MCP on localhost removes the certificate, the credential fields and
