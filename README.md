@@ -40,6 +40,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 
 | Topic | State | Next step |
 |---|---|---|
+| Run assistant-team on a TRA VM, resized live | **decided 2026-12-22** (direction); not implemented | plan: AutoDeploy headroom and live resize for TRA VMs, install onto TRA, MCP on localhost, move `devteam1`, retire the team VM |
 | MCP server on the VM for CCNG | **implemented in source 2.7.0** (decisions 2026-12-22: official MCP Python SDK from PyPI, read and write, HTTPS with a self-signed certificate, token, direct internal network) | hub sync of `ansible.mcp` on v49, deployer run, Job template 51, Codex client test at CCNG registration |
 | Development tools for workers (`ansible-core`, `ansible-lint`, `yamllint`) | one shared read-only tool directory agreed in principle; workers install extras in their own home or the project workspace | user: tool list and approval of the installation |
 | Git work in the shared workspace | proposal: one `git worktree` per worker, so a branch change does not affect the others | user decision |

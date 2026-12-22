@@ -1,5 +1,29 @@
 # Design decisions history
 
+## Direction: run assistant-team on a TRA VM, resized live — 2026-12-22 CET
+
+User decision (2026-12-22, in chat; proposed by the user): move assistant-team
+from its own VM onto a TRA VM (own Linux user `ac-agents`, MCP server on
+localhost). TRA VMs keep their normal size; installing assistant-team on a TRA
+first grows the VM. The user asked whether this works without downtime and
+decided: "if we can do this online, we should".
+
+Findings (RHEL 9 "Configuring and managing virtualization", source review, no
+live test): a running KVM guest can grow up to limits set at definition time:
+vCPUs up to `maxvcpus` (`virsh setvcpus --live`), memory up to `maxMemory`
+with a `virtio-mem` device (RHEL 9.4+ host and guest, memory onlining in the
+guest) or up to a balloon ceiling, disk at any time (`virsh blockresize`, then
+grow the file system). AutoDeploy's `rhel_vm` role defines fixed `vcpus` and
+`memory` today; `community.libvirt.virt_install` 2.4.0 offers `maxvcpus` and
+`maxMemory`/`currentMemory` options, but no `virtio-mem` device option. The
+existing TRA-dev VM needs one restart or rebuild to get the headroom.
+
+Expected effects (not yet implemented): no separate VM (frees 12.8 GiB on
+`ahvb`); MCP on localhost removes the certificate, the credential fields and
+the network test of 2.7.x; the functional test must run where the server is
+reachable. Concerns kept: a team that uses too much memory can affect CCNG on
+the same host; the resize belongs to AutoDeploy (VM ownership).
+
 ## 2.7.1: MCP functional test with ansible.mcp; secrets created — 2026-12-22 CET
 
 User decisions (2026-12-22, in chat):
