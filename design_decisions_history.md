@@ -65,7 +65,7 @@ Verification: YAML parse, Ansible syntax check (stub of
 `ansible.controller.job_launch`), a local localhost check of the size and
 Claude comparison expressions. Not verified: no AAP run, no resize, no CCNG
 stop/start, no Codex/Claude connection to the server.
-Implementation commit: pending (recorded in the next commit).
+Implementation commit: `ff2afca`.
 
 ## Use case deployment creates AAP objects only — 2026-12-22 CET
 
