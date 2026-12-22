@@ -1,5 +1,16 @@
 # Design decisions history
 
+## MCP server certificate: self-signed — 2026-12-22 CET
+
+User decision (2026-12-22, in chat): the MCP server uses a self-signed server
+certificate. Client nodes (CCNG) trust this certificate directly as an anchor,
+in the same way as TRA-dev trusts `aap-mcp.crt` and `autodeploy-mcp.crt` now.
+Alternatives: the AutoDeploy internal CA (one anchor, but its key is in
+AutoDeploy's private CaC, which separate repositories cannot read), or a new
+dedicated CA (more maintenance for one server). The key and certificate go
+Vault-encrypted into `assistant-team-secrets` when the server is implemented.
+Documentation only; the implementation (2.7.0) has not started.
+
 ## MCP server for CCNG: decisions — 2026-12-22 CET
 
 User decisions (2026-12-22, in chat):
