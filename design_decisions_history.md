@@ -59,6 +59,7 @@ Verification: Python compile, YAML parse, Ansible syntax check (stub
 collection). Not verified: no image built (subscription access of the
 rootless build, `dnf` resolution, EPEL, npm prefix, CLI starts on UBI), no
 host Vibe venv, not deployed.
+Implementation commit: `9d6b6b1`.
 
 ## Keep the containers; rebuild them on UBI with Red Hat development tools — 2026-12-22 CET
 
