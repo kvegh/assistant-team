@@ -5,3 +5,9 @@ collections:
   # Certified: podman, podman_image, selinux.
   - name: redhat.rhel_system_roles
     version: 1.120.5
+  # Certified: ansible.mcp (MCP client of the functional test, Technology
+  # Preview) and its dependency ansible.utils.
+  - name: ansible.mcp
+    version: 1.1.1
+  - name: ansible.utils
+    version: 6.1.1

@@ -3,10 +3,11 @@
 A team of native AI coding CLIs (Claude Code, Codex, Gemini CLI, Mistral Vibe,
 Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 
-- **2.7.0** (source, not deployed): MCP server on the VM for CCNG (HTTPS on
+- **2.7.1** (source, not deployed): MCP server on the VM for CCNG (HTTPS on
   port 8443, self-signed certificate, bearer token): read the discussion,
-  status and summary, send messages to a role. Waits for the token and the
-  certificate.
+  status and summary, send messages to a role. Functional test with
+  `ansible.mcp`. Secrets are in the private repository; waits for the hub
+  sync and the deployment.
 - **2.6.0** (deployed and verified on v49, 2026-12-21, Job 214): `team watch`
   shows a colored header and closing line with send time (Austrian time) and
   `sender -> receiver` for each message (2.5.x/2.6.0).
@@ -33,7 +34,7 @@ Antigravity) on one RHEL VM, connected by the Agents Connector broker.
   "AutoDeploy - Hypervisor SSH".
 - **Status**: 2.6.0 runs on v49; team `devteam1` (8 custom roles) works.
   Model access is verified only through real team runs.
-- **Open decisions**: MCP token and certificate creation, development tools, Git worktrees,
+- **Open decisions**: development tools, Git worktrees,
   Vault files in the workspace, lead rule, shared logins. See the README
   section "Open decisions and next steps".
 - **Removal**: AutoDeploy's shared "Retire VMs" removes the VM as one unit.

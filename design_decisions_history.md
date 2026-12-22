@@ -1,5 +1,27 @@
 # Design decisions history
 
+## 2.7.1: MCP functional test with ansible.mcp; secrets created — 2026-12-22 CET
+
+User decisions (2026-12-22, in chat):
+- The agent creates the token and the certificate and stores them in the
+  Vault CaC. The user selected the Vault password file on the workstation
+  (outside Git); vault ID `cac`.
+- The functional test uses the `ansible.mcp` modules, not `uri` calls, and
+  reads the real running projects (status and last 5 messages each) instead
+  of a disposable test team ("too expensive").
+- `ansible.mcp` and `ansible.utils` go into the v49 hub through the AutoDeploy
+  CaC, certified first (AutoDeploy private 1.57.0, `f87906d`).
+
+Finding: the Codex binary uses rustls/webpki (`CaUsedAsEndEntity`), which
+rejects a server certificate marked `CA:TRUE`. The certificate is therefore
+self-signed with `CA:FALSE`, `serverAuth` and the VM address as IP SAN (keeps
+the user's self-signed decision; an own CA was proposed and withdrawn).
+Acceptance by Codex is unverified until the CCNG registration.
+
+Agent choices: EC P-256 key, 5 years validity; `SSL_CERT_FILE` injected by the
+credential, because `ansible.mcp` has no CA-file option (the AAP host trust
+store stays unchanged); the HTTP 401 check is dropped (needs `uri`).
+
 ## 2.7.0: MCP server for CCNG implemented in source — 2026-12-22 CET
 
 Implementation commit: `8d3bcb9`.
