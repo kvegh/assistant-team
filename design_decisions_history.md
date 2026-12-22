@@ -34,6 +34,8 @@ Further user decisions (2026-12-22): assistant-team goes only onto newly
 deployed TRA VMs, also with the cold resize; the MCP server on the TRA host
 uses HTTPS on localhost with the token and a self-signed certificate (stdio
 through a sudo rule was proposed and not chosen).
+Functional test (user decision 2026-12-22): the MCP check runs on the TRA host
+itself, because `ansible.mcp` runs on the AAP side and cannot reach localhost.
 
 Expected effects (not yet implemented): no separate VM (frees 12.8 GiB on
 `ahvb`); MCP on localhost removes the certificate, the credential fields and
