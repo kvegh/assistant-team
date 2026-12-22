@@ -13,12 +13,34 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.4.0 (2026-12-21 CET)
+## Current state — 2.6.0 (2026-12-22 CET)
 
-Source **2.4.0** fixes runtime problems seen on v49 (team devteam1) and
-starts all workers in automatic approval mode. Checked locally only (Python
-compile, pure-Python checks, Ansible syntax check); **not yet deployed**.
+**Deployed and verified on v49** (Job 214 — Deploy Assistant Team, 2026-12-21
+22:15–22:25 CET, `failed=0`): lifecycle test and real-CLI idle test passed for
+Claude, Gemini, Codex and Mistral. Team `devteam1` (8 custom roles) runs on the
+VM. Model access is verified only through the user's own team runs.
 
+Version history since 2.3.0 (details: [decision history](design_decisions_history.md)):
+- 2.3.x: flexible roles and worker count (JSON map, first role leads); stop
+  locking the runtime account password.
+- 2.4.x: real-CLI fixes (details below), automatic approval mode for all
+  workers, Codex reviewer conversation ignored when a team stops.
+- 2.5.x: `team watch` shows a colored header and closing line per message.
+- 2.6.0: the header and closing line show the send time (Austrian time).
+
+### Open decisions and next steps (2026-12-22)
+
+| Topic | State | Next step |
+|---|---|---|
+| MCP server on the VM for CCNG (read tools first, then an `ask` tool to an information role) | design agreed in principle | user decisions: MCP library (official SDK or own code), read only or also write, HTTP or HTTPS |
+| Development tools for workers (`ansible-core`, `ansible-lint`, `yamllint`) | one shared read-only tool directory agreed in principle; workers install extras in their own home or the project workspace | user: tool list and approval of the installation |
+| Git work in the shared workspace | proposal: one `git worktree` per worker, so a branch change does not affect the others | user decision |
+| Vault password files and the secrets repository in the project workspace | not provided; workers report this as a blocker | user decision (all visible workers would see the passwords) |
+| Lead rule | 2.3.x: the first role leads; the user questioned the need for a lead | user decision: no lead, marked lead only, or first role |
+| Shared login per account profile | proposal in [docs/flexible-roles-design.md](docs/flexible-roles-design.md) | user decision; until then avoid two roles on one Codex/Claude-account profile |
+| `team destroy` fails in the idle test cleanup (fallback removal works); containers ignore SIGTERM (10 s per stop) | known small issues | fix when convenient |
+
+### Real-CLI fixes in 2.4.x
 - **Resource limits**: Codex role containers have `--memory=3072m`, all
   others `--memory=1200m` (was 768m for all), plus `--cpus=1`,
   `--pids-limit=256`, a read-only root file system and `/tmp` tmpfs 128m.

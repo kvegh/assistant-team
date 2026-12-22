@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Record the current state and open decisions in the README — 2026-12-22 CET
+
+The README "Current state" still described 2.4.0 as not deployed, and the open
+decisions existed only in Beads and chat. The README now shows the deployed and
+verified 2.6.0 state, a short version history, and a table of open decisions
+and next steps (MCP server for CCNG, development tools, Git worktrees, Vault
+files in the workspace, lead rule, shared logins, small known issues). The
+TLDR is aligned. Documentation only.
+
+Discussed 2026-12-22 (not yet decided): an MCP server on the assistant-team VM
+for CCNG, combining read tools (messages, summary, status) with a later `ask`
+tool to an information role; direct connection over the internal network, not
+through AAP (user preference). The CCNG local-only rule was simplified in the
+Setup repository (0.14.3): remote agent monitoring is not planned.
+
 ## 2.6.0 deployed and verified on v49 — 2026-12-21 CET
 
 Job 214 — Deploy Assistant Team (revision `07f8917`) succeeded 22:15–22:25 CET,
