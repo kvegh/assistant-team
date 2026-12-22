@@ -1,5 +1,28 @@
 # Design decisions history
 
+## 2.10.0: YAML project config and a marked team leader — 2026-12-22 CET
+
+User decisions (2026-12-22, in chat), replacing the 2.3.0 rule "the first role
+is the lead":
+- A role leads only when it is marked; the marker is `teamleader: true`. At
+  most one team leader, a visible worker. Without a mark the team has no
+  leader (as the user expected for `devteam1`); the role instructions then say
+  that the operator addresses roles directly and the roles agree on work among
+  themselves. Alternatives: no lead at all; keep the first role.
+- The project config is YAML for readability (asked by the user); the role
+  key is `agent_profile` (the user first proposed `agent`, then `profile`,
+  then decided `agent_profile`).
+Agent choices: existing JSON configs and the key `profile` are still read
+(JSON is valid YAML), so running projects such as `devteam1` keep working;
+the file name stays `project.<name>.config`; version 1 configs have no team
+leader; the default team of `team create-project` names and marks its role
+`teamleader` (starter prompt `app/prompts/teamleader.md`, was `lead.md`);
+duplicate keys are refused with a YAML loader check. The host installs
+`python3-pyyaml` (Red Hat repositories). The functional test now checks the
+YAML default config, the duplicate-key error, a marked leader and a team
+without leader. Verification: Python compile, local parser checks, Ansible
+syntax check; not deployed.
+
 ## 2.9.0: MCP on the internal network too; ansible.mcp smoke test — 2026-12-22 CET
 
 User decisions (2026-12-22, in chat): the smoke test after the MCP deployment

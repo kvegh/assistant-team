@@ -3,11 +3,12 @@
 # running without a login and allowed to limit containers, and the SELinux
 # domain of the Codex sandbox.
 
-# slirp4netns: the team's containers use --network=slirp4netns; acl: Ansible
+# slirp4netns: the team's containers use --network=slirp4netns; python3-pyyaml:
+# the YAML project configs (2.10.0); acl: Ansible
 # needs it to run tasks as the unprivileged account.
 - name: Install the host packages
   ansible.builtin.dnf:
-    name: [slirp4netns, python3, acl, tar]
+    name: [slirp4netns, python3, python3-pyyaml, acl, tar]
     state: present
 
 # The deployment does not manage the password (user decision 2026-12-21): a new

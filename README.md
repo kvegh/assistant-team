@@ -3,8 +3,9 @@
 A team of native AI coding CLIs that work together on one RHEL VM: Claude
 Code, Codex, Gemini CLI, Mistral Vibe and Antigravity, connected by the
 upstream [Agents Connector](https://github.com/Aldenysq/agents-connector)
-broker. Each project (team) defines its own roles (1–12) in a JSON config.
-The operator gives the lead (the first role) a goal and watches the visible
+broker. Each project (team) defines its own roles (1–12) in a YAML config.
+The operator gives the team leader (the role marked `teamleader: true`, if
+any) or a role of choice a goal and watches the visible
 roles discuss and implement it; the optional hidden roles summarizer and
 observer write operator-only reports.
 
@@ -13,15 +14,16 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.9.0 source (2026-12-22 CET)
+## Current state — 2.10.0 source (2026-12-22 CET)
 
-**Source 2.7.x–2.9.0** adds the [MCP server for CCNG](#mcp-server-for-ccng)
-(read the team discussion, send messages) and prepares the move onto a new
-TRA VM (user decisions 2026-12-22). 2.9.0: the server listens on localhost
-and the internal network; the smoke test uses `ansible.mcp` from AAP. Python
-compile and Ansible syntax check passed locally; the server has **not run
-yet**. **Not deployed**. Still to do: the TRA target (AutoDeploy cold resize
-job ready in source) and the CCNG client entry.
+**Source 2.10.0** (application): the project config is YAML; a role leads
+only when marked `teamleader: true` (no implicit lead); the role key is
+`agent_profile` (old JSON configs and `profile` still read). **Source
+2.7.x–2.9.0** adds the [MCP server for CCNG](#mcp-server-for-ccng) and
+prepares the move onto a new TRA VM. Python compile, local parser checks and
+Ansible syntax check passed; nothing of 2.7.0–2.10.0 is deployed. Still to
+do: the TRA target (AutoDeploy cold resize job ready in source) and the CCNG
+client entry.
 
 **Deployed and verified on v49: 2.6.0** (Job 214 — Deploy Assistant Team, 2026-12-21
 22:15–22:25 CET, `failed=0`): lifecycle test and real-CLI idle test passed for
@@ -36,6 +38,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 - 2.5.x: `team watch` shows a colored header and closing line per message.
 - 2.6.0: the header and closing line show the send time (Austrian time).
 - 2.7.x–2.9.0 (source): MCP server for CCNG; 2.9.0: localhost and internal network, `ansible.mcp` smoke test.
+- 2.10.0 (source): YAML project config, marked team leader (`teamleader: true`), key `agent_profile`.
 
 ### Open decisions and next steps (2026-12-22)
 
@@ -46,7 +49,6 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 | Development tools for workers (`ansible-core`, `ansible-lint`, `yamllint`) | one shared read-only tool directory agreed in principle; workers install extras in their own home or the project workspace | user: tool list and approval of the installation |
 | Git work in the shared workspace | proposal: one `git worktree` per worker, so a branch change does not affect the others | user decision |
 | Vault password files and the secrets repository in the project workspace | not provided; workers report this as a blocker | user decision (all visible workers would see the passwords) |
-| Lead rule | 2.3.x: the first role leads; the user questioned the need for a lead | user decision: no lead, marked lead only, or first role |
 | Shared login per account profile | proposal in [docs/flexible-roles-design.md](docs/flexible-roles-design.md) | user decision; until then avoid two roles on one Codex/Claude-account profile |
 | `team destroy` fails in the idle test cleanup (fallback removal works); containers ignore SIGTERM (10 s per stop) | known small issues | fix when convenient |
 
@@ -135,18 +137,34 @@ receipt task from the functional test.
 
 ## Roles
 
-```json
-{"version": 2, "project": "demo",
- "roles": {"lead": "claude-work", "builder": "codex-work", "reviewer": "gemini-work",
-           "summarizer": "claude-work", "observer": "claude-work"}}
+```yaml
+version: 2
+project: demo
+roles:
+  teamleader:
+    agent_profile: claude-work
+    teamleader: true
+  builder: codex-work
+  reviewer: gemini-work
+  summarizer: claude-work
+  observer: claude-work
 ```
 
-- `roles` maps role name to login profile, in order; 1 to 12 roles. The first
-  role is the **lead**: it receives the goal, routes and bounds the work.
+- The project config is YAML (since 2.10.0; user decision 2026-12-22). Older
+  JSON configs are still read (JSON is valid YAML), and so is the key
+  `profile` of older configs.
+- `roles` maps role name to login profile, in order; 1 to 12 roles. A role is
+  either the short form `builder: codex-work` or a mapping with
+  `agent_profile` and optional `teamleader` and `visible`.
+- **Team leader**: the role marked `teamleader: true` receives the goal,
+  routes and bounds the work (user decision 2026-12-22). At most one, and it
+  must be a visible worker. Without a mark the team has no leader: the
+  operator addresses roles directly (for example with `team attach` or the
+  MCP `send_message`), and the roles agree on work among themselves.
 - `summarizer` and `observer` are reserved, optional hidden report roles
   (Claude profile required).
-- Every other role is a visible worker. `{"profile": "...", "visible": false}`
-  makes a hidden worker (shared workspace, not in the discussion).
+- Every other role is a visible worker. `visible: false` makes a hidden worker
+  (shared workspace, not in the discussion).
 - Role names: lowercase letters, digits and inner hyphens, at most 19
   characters, unique. Profiles: the eight installed ones, enabled in
   `conf/environment.conf`.
@@ -154,9 +172,9 @@ receipt task from the functional test.
 - Change roles only while the project is stopped; `team start` refuses while
   a changed or removed role still runs.
 - `team create-project` writes the default team above. Version 1 configs (the
-  former eight fixed roles) keep working unchanged, with `orchestrator` as
-  lead; the two former connector roles (placeholders without tools) are
-  skipped, and their prompt sections are ignored.
+  former eight fixed roles) keep working, without a team leader; the two
+  former connector roles (placeholders without tools) are skipped, and their
+  prompt sections are ignored.
 - Open (proposal only): a shared login per account profile, so that several
   roles can use one rotating login (Codex). See the design document.
 
@@ -307,12 +325,12 @@ As the runtime account on the VM (`sudo -iu ac-agents`; `team` is
 1. Logins: `~/ac-agents/bin/team setup --list` shows the saved ones; log in
    the missing profiles that the project's roles use with `./login` in
    `~/ac-agents/model-environments/<profile>/`.
-2. `team create-project demo`; optionally edit the roles in
+2. `team create-project demo`; optionally edit the roles (YAML) in
    `~/ac-agents/projects/demo/project.demo.config` (with a matching
    `[Role: Name]` section each); write the goal under `[Project]` in
    `~/ac-agents/projects/demo/assistant-prompt.md`. The default team uses
    codex-work, which has no saved login on v49 yet.
-3. `team start demo`, `team attach demo lead` (Ctrl-B D detaches),
+3. `team start demo`, `team attach demo teamleader` (Ctrl-B D detaches),
    `team watch -f demo` for the discussion (each message has a colored
    header and closing line with the send time (Austrian time, CET/CEST)
    and `sender -> receiver`; `-N` counts messages,

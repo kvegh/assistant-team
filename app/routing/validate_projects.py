@@ -9,8 +9,9 @@ NAMES=['offline-a-'+uuid.uuid4().hex[:8],'offline-b-'+uuid.uuid4().hex[:8]]
 # A: default team of create-project. B: custom roster with a hidden worker.
 # V1: version 1 config (eight fixed roles), checked without starting containers.
 V1_NAME='offline-v1-'+uuid.uuid4().hex[:8]
-DEFAULT_ROLES=['lead','builder','reviewer','summarizer','observer']
-CUSTOM={'architect':'claude-work','coder':'codex-work','security':{'profile':'gemini-work'},
+DEFAULT_ROLES=['teamleader','builder','reviewer','summarizer','observer']
+# B marks architect as team leader; scribe keeps the key "profile" of configs before 2.10.0.
+CUSTOM={'architect':{'agent_profile':'claude-work','teamleader':True},'coder':'codex-work','security':{'agent_profile':'gemini-work'},
         'scribe':{'profile':'claude-work','visible':False},'summarizer':'claude-work','observer':'claude-work'}
 V1_ROLES=['orchestrator','builder','investigator','challenger','summarizer','observer','private-connector','corporate-connector']
 CONTAINERS={NAMES[0]:len(DEFAULT_ROLES),NAMES[1]:len(CUSTOM)}
@@ -42,20 +43,23 @@ def write_custom_roster(name):
  sections=''.join('[Role: '+role.title()+']\nOffline '+role+' check.\n\n' for role in CUSTOM)
  (ACCOUNT_HOME/'projects'/name/'assistant-prompt.md').write_text('[Project]\nOffline custom roster check.\n\n'+sections)
 def check_version1(name):
- """Error messages name the config file; a version 1 file is read with orchestrator as lead, unchanged."""
+ """Error messages name the config file; the default config is YAML with a marked team leader;
+ a version 1 file is read without a team leader, unchanged."""
  run([TEAM,'create-project',name],stdout=subprocess.DEVNULL)
  path=ACCOUNT_HOME/'projects'/name
- config_path(name).write_text('{"version": 2, "project": "'+name+'", "roles": {"lead": "claude-work",}}')
+ default=config_path(name).read_text()
+ assert default.startswith('version: 2\n') and 'teamleader: true' in default and 'agent_profile:' in default,default
+ config_path(name).write_text('version: 2\nproject: '+name+'\nroles:\n  lead: claude-work\n  lead: codex-work\n')
  broken=subprocess.run([TEAM,'status',name],env=ENV,capture_output=True,text=True)
- assert broken.returncode!=0 and str(config_path(name)) in broken.stderr and 'invalid JSON' in broken.stderr,broken.stderr
+ assert broken.returncode!=0 and str(config_path(name)) in broken.stderr and 'duplicate key lead' in broken.stderr,broken.stderr
  config_path(name).write_text(json.dumps({'version':1,'project':name,'roles':{role:'claude-work' for role in V1_ROLES}}))
  (path/'assistant-prompt.md').write_text('Offline version 1 check.\n\n'+''.join('# Role: '+role+'\nOffline '+role+'.\n\n' for role in V1_ROLES))
  original=config_path(name).read_bytes()
  run([TEAM,'apply-prompts',name],stdout=subprocess.DEVNULL)
- lead=(path/'profiles/orchestrator/workspace/CLAUDE.md').read_text();assert 'orchestrator (lead)' in lead and 'private-connector' not in lead
+ lead=(path/'profiles/orchestrator/workspace/CLAUDE.md').read_text();assert 'There is no team leader' in lead and '(team leader)' not in lead and 'private-connector' not in lead
  assert not (path/'profiles/private-connector').exists(),'version 1 connector roles must be skipped'
  state=subprocess.run([TEAM,'status',name],env=ENV,capture_output=True,text=True,check=True).stdout.splitlines()
- assert state[1].startswith('orchestrator (lead):') and state[-1]=='Old role files (not in config): lead, reviewer',state
+ assert state[1].startswith('orchestrator:') and state[-1]=='Old role files (not in config): reviewer, teamleader',state
  assert config_path(name).read_bytes()==original
 def main():
  baseline=subprocess.check_output(['podman','ps','--format','{{.Names}}'],env=ENV,text=True)
@@ -109,16 +113,16 @@ for role in c.ALL:
    run(['systemctl','--user','start','assistant-connector@'+name+'.target']);wait_state(name,True)
   a,b=NAMES
   # Shared artifacts are writable by workers (also hidden ones); private readers have no shared mount.
-  for name,role in [(a,'lead'),(a,'builder'),(a,'reviewer'),(b,'architect'),(b,'scribe')]:
+  for name,role in [(a,'teamleader'),(a,'builder'),(a,'reviewer'),(b,'architect'),(b,'scribe')]:
    run(['podman','exec','acp-'+name+'-'+role,'sh','-c','printf offline-shared > /workspace/shared/'+role])
   read=subprocess.check_output(['podman','exec','acp-'+a+'-reviewer','cat','/workspace/shared/builder'],env=ENV,text=True);assert read=='offline-shared'
   read=subprocess.check_output(['podman','exec','acp-'+b+'-coder','cat','/workspace/shared/scribe'],env=ENV,text=True);assert read=='offline-shared'
-  # Custom roster: only visible roles are registered; the roster names them and the lead, not the hidden worker.
+  # Custom roster: only visible roles are registered; the roster names them and the team leader, not the hidden worker.
   with sqlite3.connect(ACCOUNT_HOME/'projects'/b/'db.sqlite') as db:
    registered={row[0] for row in db.execute('select name from agents where removed_at IS NULL')}
   assert registered=={'architect','coder','security'},registered
   lead=(ACCOUNT_HOME/'projects'/b/'profiles/architect/workspace/CLAUDE.md').read_text()
-  assert 'architect (lead), coder, security.' in lead and 'scribe' not in lead
+  assert 'architect (team leader), coder, security.' in lead and 'scribe' not in lead
   assert 'Collaboration roles' not in (ACCOUNT_HOME/'projects'/b/'profiles/scribe/workspace/CLAUDE.md').read_text()
   for reader in ['observer','summarizer']:
    data=json.loads(subprocess.check_output(['podman','inspect','acp-'+a+'-'+reader],env=ENV,text=True))[0]

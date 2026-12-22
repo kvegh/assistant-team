@@ -21,7 +21,7 @@ Environment and discovery:
 Projects:
   apply-prompts NAME                 Render project instructions; effective on next launch.
   archive NAME                       Stop if running and retain full content/config; always use NAME-ddmmyyhhmm.
-  attach NAME ROLE                   Attach the role's native tmux session (the lead: first role); Ctrl-B D detaches.
+  attach NAME ROLE                   Attach the role's native tmux session; Ctrl-B D detaches.
   create-project NAME                Create project directories, prompts, configs and database.
   deliver-observer-report NAME       Disabled: private evaluations are operator-only.
   destroy NAME                       Stop if running, remove its containers, then delete project/config.
@@ -39,8 +39,8 @@ Projects:
   watch [OPTIONS] NAME [OPTIONS]    Last 50 then exit; -NUMBER, -f or -NUMBERf; options either side.
 
 NAME: 1-40 lowercase letters/digits, underscores or hyphens; start with a letter/digit.
-ROLE: a role of projects/NAME/project.NAME.config (JSON, "roles": name -> profile).
-      The first role is the lead; summarizer and observer are hidden report roles.
+ROLE: a role of projects/NAME/project.NAME.config (YAML, "roles": name -> agent_profile).
+      A role marked "teamleader: true" leads; summarizer and observer are hidden report roles.
       Change roles only while the project is stopped.
 Account profile listing uses setup --list; project listing uses --list.
 Archive: always NAME-ddmmyyhhmm (local 24-hour time); collisions fail before stopping.
@@ -257,7 +257,7 @@ def create(name):
     core.ADMIN.unlink(missing_ok=True)
     (path/'initialized').touch()
     config=paths(ACCOUNT_HOME).project_config(name)
-    print('Created project '+name+' with roles '+', '.join(core.ALL)+' (lead: '+core.LEAD+'), stock SQLite schema and editable assistant-prompt.md; '
+    print('Created project '+name+' with roles '+', '.join(core.ALL)+(' (team leader: '+core.LEAD+')' if core.LEAD else ' (no team leader)')+', stock SQLite schema and editable assistant-prompt.md; '
           'roles and profiles: '+str(config)+' (edit while stopped). No models or containers started.')
 
 def required_auth(name):
@@ -633,7 +633,7 @@ def status(name):
             if found.stdout.strip()=='running':print(role+': '+state+' / not in project config (removed role; its files are kept)')
             else:old.append(role)
             continue
-        kind=' (lead)' if role==core.LEAD else ' (report)' if role in core.READERS else ' (hidden)' if role not in core.VISIBLE else ''
+        kind=' (team leader)' if role==core.LEAD else ' (report)' if role in core.READERS else ' (hidden)' if role not in core.VISIBLE else ''
         profile,model=role_model_metadata(core,role) if (core.PROFILES/role/'profile.json').is_file() else ('not prepared','unknown')
         print(role+kind+': '+state+' / '+profile+' / model: '+model+(' / native launch requested' if (core.PROFILES/role/'launched').exists() else ''))
     if old:print('Old role files (not in config): '+', '.join(old))
@@ -704,7 +704,7 @@ def main():
         elif a.action in ['attach','launch']:
             if not a.role:p.error('ROLE required')
             if a.role not in core.ALL:
-                raise ValueError('Unknown role '+a.role+' for project '+a.project+'; roles: '+', '.join(core.ALL)+' (lead: '+core.LEAD+')')
+                raise ValueError('Unknown role '+a.role+' for project '+a.project+'; roles: '+', '.join(core.ALL)+(' (team leader: '+core.LEAD+')' if core.LEAD else ''))
             if a.action=='launch':required_auth(a.project);core.launch(a.role);(core.PROFILES/a.role/'launched').touch()
             else:attach_role(a.project,a.role,core)
 

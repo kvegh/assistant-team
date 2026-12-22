@@ -33,13 +33,14 @@ def settings():
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     return module
 
-# The project's roles from projects/<name>/project.<name>.config, in order; the
-# first role is the lead. Visible roles talk through the broker; report roles
+# The project's roles from projects/<name>/project.<name>.config, in order. A
+# role leads only when it is marked teamleader: true (user decision
+# 2026-12-22); without a mark the team has no leader. Visible roles talk through the broker; report roles
 # (summarizer, observer) read privately; other hidden roles are workers without
 # broker access.
 TEAM = settings().team(ACCOUNT_HOME,PROJECT) if PROJECT else []
 ALL = [role.name for role in TEAM]
-LEAD = ALL[0] if ALL else None
+LEAD = next((role.name for role in TEAM if role.lead), None)
 VISIBLE = [role.name for role in TEAM if role.visible]
 READERS = [role.name for role in TEAM if role.report]
 VERSIONS = {'claude':'2.1.292', 'codex':'0.160.1', 'gemini':'0.63.0', 'mistral':'2.26.0'}
@@ -843,9 +844,11 @@ def project_prompt_template(content):
     return '\n'.join(output)+'\n'
 
 def roster_text():
-    """Collaboration rules for visible roles, naming the actual visible roles and the lead."""
-    names=', '.join(name+(' (lead)' if name==LEAD else '') for name in VISIBLE)
-    return ('\n\nCollaboration roles: '+names+'. The lead '+LEAD+' receives the operator\'s goal, routes and bounds work; '
+    """Collaboration rules for visible roles, naming the actual visible roles and the team leader, if any."""
+    names=', '.join(name+(' (team leader)' if name==LEAD else '') for name in VISIBLE)
+    leading=('The team leader '+LEAD+' receives the operator\'s goal, routes and bounds work; ' if LEAD else
+             'There is no team leader: the operator addresses roles directly, and the roles agree on work among themselves; ')
+    return ('\n\nCollaboration roles: '+names+'. '+leading+
             'every role follows its own instructions above. Read addressed MCP messages. Distinguish proposals from verified results. '
             'Stop completed discussions; pause exhausted subscription work without paid API fallback.\n')
 
@@ -863,7 +866,7 @@ def apply_prompts():
         prompt=sections[role]+'\n'
         if PROJECT:prompt='# Project: '+PROJECT+'\n\n'+goal+'\n\n'+prompt
         if PROJECT and role not in READERS:
-            prompt+='\nProject artifacts: /workspace/shared maps to this project’s workspace. '+'Read/write project artifacts here. Agree file/task ownership through the lead ('+LEAD+') and avoid concurrent edits to the same file.'+' Keep native credentials, private role instructions and account contexts outside this directory. Publish only explicitly authorized project results; never automatically dump private/corporate mail, account data or credentials into shared files.\n'
+            prompt+='\nProject artifacts: /workspace/shared maps to this project’s workspace. '+'Read/write project artifacts here. Agree file/task ownership '+('through the team leader ('+LEAD+')' if LEAD else 'with the other roles')+' and avoid concurrent edits to the same file.'+' Keep native credentials, private role instructions and account contexts outside this directory. Publish only explicitly authorized project results; never automatically dump private/corporate mail, account data or credentials into shared files.\n'
         if role in VISIBLE:prompt+=roster_text()
         if role in READERS:
             purpose=('Produce a dense high-level summary of accepted outcomes, important open questions and blockers.' if role=='summarizer' else 'Evaluate output quality, demonstrated capabilities and significant design implications, using evidence and uncertainty.')

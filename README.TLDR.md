@@ -3,6 +3,9 @@
 A team of native AI coding CLIs (Claude Code, Codex, Gemini CLI, Mistral Vibe,
 Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 
+- **2.10.0** (source, not deployed): project config in YAML; a role leads only
+  when marked `teamleader: true`; role key `agent_profile` (old JSON configs
+  still work).
 - **2.9.0** (source, not deployed): MCP server for CCNG on port 8443 (HTTPS,
   self-signed certificate, bearer token) on localhost and the internal
   network: read the discussion, status and summary, send messages to a
@@ -19,8 +22,9 @@ Antigravity) on one RHEL VM, connected by the Agents Connector broker.
   the real CLIs.
 - **2.3.x** (deployed): flexible roles. Each project has its
   own roles in `projects/<name>/project.<name>.config` (role → profile, 1–12,
-  first role = lead; optional hidden `summarizer`/`observer`; hidden workers
-  via `{"profile": ..., "visible": false}`). Version 1 configs keep working.
+  since 2.10.0 a marked team leader instead of the first role; optional
+  hidden `summarizer`/`observer`; hidden workers via `visible: false`).
+  Version 1 configs keep working.
   Shared logins for rotating account profiles: proposal only.
 - **2.2.0** installs onto an existing VM that AutoDeploy owns. Playbook
   `playbooks/deploy.yml`: install, then the functional test. The project's own
@@ -35,7 +39,7 @@ Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 - **Status**: 2.6.0 runs on v49; team `devteam1` (8 custom roles) works.
   Model access is verified only through real team runs.
 - **Open decisions**: development tools, Git worktrees,
-  Vault files in the workspace, lead rule, shared logins. See the README
+  Vault files in the workspace, shared logins. See the README
   section "Open decisions and next steps".
 - **Removal**: AutoDeploy's shared "Retire VMs" removes the VM as one unit.
 
