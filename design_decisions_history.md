@@ -20,6 +20,9 @@ existing TRA-dev VM needs one restart or rebuild to get the headroom.
 Follow-up user decisions (2026-12-22): only newly deployed TRA VMs get the
 headroom; existing TRA VMs are not restarted or changed. Moving `devteam1` is
 not necessary.
+Headroom (user decision 2026-12-22): the maximum is the sum of the TRA size
+and the assistant-team size, from the AutoDeploy CaC: 2 + 4 vCPU = 6 vCPU,
+8192 + 12800 MiB = 20992 MiB; the disk grows by 40G (20G to 60G) on install.
 
 Expected effects (not yet implemented): no separate VM (frees 12.8 GiB on
 `ahvb`); MCP on localhost removes the certificate, the credential fields and
