@@ -30,6 +30,10 @@ the VM down, raises vCPU, memory and disk to the sum above, starts it and then
 installs. No headroom at VM definition is needed. The resize belongs to
 AutoDeploy and must run from AAP, not from a session on the TRA VM. Agent
 proposal: check the hypervisor's free memory before the resize.
+Further user decisions (2026-12-22): assistant-team goes only onto newly
+deployed TRA VMs, also with the cold resize; the MCP server on the TRA host
+uses HTTPS on localhost with the token and a self-signed certificate (stdio
+through a sudo rule was proposed and not chosen).
 
 Expected effects (not yet implemented): no separate VM (frees 12.8 GiB on
 `ahvb`); MCP on localhost removes the certificate, the credential fields and
