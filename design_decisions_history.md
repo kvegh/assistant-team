@@ -17,6 +17,9 @@ grow the file system). AutoDeploy's `rhel_vm` role defines fixed `vcpus` and
 `memory` today; `community.libvirt.virt_install` 2.4.0 offers `maxvcpus` and
 `maxMemory`/`currentMemory` options, but no `virtio-mem` device option. The
 existing TRA-dev VM needs one restart or rebuild to get the headroom.
+Follow-up user decisions (2026-12-22): only newly deployed TRA VMs get the
+headroom; existing TRA VMs are not restarted or changed. Moving `devteam1` is
+not necessary.
 
 Expected effects (not yet implemented): no separate VM (frees 12.8 GiB on
 `ahvb`); MCP on localhost removes the certificate, the credential fields and
