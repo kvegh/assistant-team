@@ -19,6 +19,7 @@ User decisions (2026-12-22, in chat):
   `slirp4netns`); the CLIs use the memory (Codex about 300 MiB each after
   start). The containers are the separation between roles in automatic
   approval mode.
+Base (user decision 2026-12-22): UBI 9 for now (not UBI 10).
 Not implemented yet; open technical checks: `ripgrep` (not in RHEL), the
 login-profile CLI export from the images, subscription access in the rootless
 build.
