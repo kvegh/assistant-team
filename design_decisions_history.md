@@ -39,7 +39,8 @@ Changes:
 - README (Deploy, Configuration, MCP, Functional test, gaps), README.TLDR.md.
 - Private companion 0.10.0: stage `usecase-infra/` → `aap-content/`, workflow
   removed, job templates on inventory "AutoDeploy" with survey `tra_vm_name`
-  and the former group settings as extra variables.
+  and the former group settings as extra variables (private commit
+  `01fcf40`).
 
 Agent choices:
 - The first run stores its size target in `/etc/assistant-team-vm-size.json`
