@@ -32,7 +32,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 
 | Topic | State | Next step |
 |---|---|---|
-| MCP server on the VM for CCNG (read tools first, then an `ask` tool to an information role) | design agreed in principle | user decisions: MCP library (official SDK or own code), read only or also write, HTTP or HTTPS |
+| MCP server on the VM for CCNG (read tools, send messages, later an `ask` tool to an information role) | **decided 2026-12-22**: official MCP Python SDK (Red Hat repositories first; they do not ship it, so pip from PyPI with pinned versions); read **and** write; **HTTPS only** with a generated certificate trusted by the client nodes (AutoDeploy has an internal CA that may serve); token login; direct connection on the internal network; no CCNG rule exception needed | **on hold until the handover**, then implement as 2.7.0 |
 | Development tools for workers (`ansible-core`, `ansible-lint`, `yamllint`) | one shared read-only tool directory agreed in principle; workers install extras in their own home or the project workspace | user: tool list and approval of the installation |
 | Git work in the shared workspace | proposal: one `git worktree` per worker, so a branch change does not affect the others | user decision |
 | Vault password files and the secrets repository in the project workspace | not provided; workers report this as a blocker | user decision (all visible workers would see the passwords) |

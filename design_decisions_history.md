@@ -1,5 +1,23 @@
 # Design decisions history
 
+## MCP server for CCNG: decisions — 2026-12-22 CET
+
+User decisions (2026-12-22, in chat):
+1. The CCNG local-only rule needs no exception; it was reviewed and simplified
+   (Setup 0.14.3: remote agent monitoring is not planned). A CCNG worker that
+   calls tools on this MCP server does not manage remote sessions.
+2. Use the official MCP Python SDK; take it from Red Hat repositories "if you
+   can". Finding: the RHEL 9 repositories do not provide it (`dnf` search), so
+   it comes from PyPI with pinned versions in its own environment.
+3. Read and write: CCNG also sends messages to the team.
+4. No plain HTTP: HTTPS only, with a generated certificate that the client nodes
+   trust. Finding: AutoDeploy already has an internal CA (certificate in the
+   private inventory, key Vault-encrypted); TRA-dev currently trusts the AAP and
+   AutoDeploy MCP certificates. Which CA signs the server certificate is open.
+Direction from earlier in the discussion: direct connection on the internal
+network (not through AAP), token login, read tools first, then an `ask` tool
+to an information role. Implementation waits for a handover (user request).
+
 ## Record the current state and open decisions in the README — 2026-12-22 CET
 
 The README "Current state" still described 2.4.0 as not deployed, and the open
