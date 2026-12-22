@@ -68,8 +68,11 @@ writes the MCP entry for the CCNG workers and the certificate trust on the
 TRA host (one token source). Finding: the TRA deployment (Setup, now moving to
 `ai-dev-environment`) regenerates the Codex `config.toml`, the project
 `.mcp.json` and the Claude settings and checks their previous hashes, so a
-second writer must use a way that does not conflict. Implementation waits for
-the finished TRA move.
+second writer would conflict with it. User decision (2026-12-22): the TRA
+deployment must not compare file hashes; it must check whether its own
+relevant entries are present and converge them, and leave other entries
+alone. Then assistant-team can add its own entry. The change belongs to
+`ai-dev-environment` and waits for the finished TRA move.
 
 Expected effects (not yet implemented): no separate VM (frees 12.8 GiB on
 `ahvb`); MCP on localhost removes the certificate, the credential fields and
