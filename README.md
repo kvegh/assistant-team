@@ -13,14 +13,15 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.7.1 source (2026-12-22 CET)
+## Current state — 2.8.0 source (2026-12-22 CET)
 
-**Source 2.7.x** adds the [MCP server for CCNG](#mcp-server-for-ccng)
-(read the team discussion, send messages); 2.7.1 tests it with the
-`ansible.mcp` collection. Python compile and Ansible syntax check passed
-locally; the server has **not run yet** (no Python 3.11+ on the workstation).
-**Not deployed**. Token, certificate and key exist Vault-encrypted in the
-private repository; `ansible.mcp` is being added to the v49 hub.
+**Source 2.7.x/2.8.0** adds the [MCP server for CCNG](#mcp-server-for-ccng)
+(read the team discussion, send messages). 2.8.0 prepares the move onto a
+new TRA VM (user decisions 2026-12-22): the server listens on 127.0.0.1 and
+the functional check runs on the host. Python compile and Ansible syntax
+check passed locally; the server has **not run yet** (no Python 3.11+ on the
+workstation). **Not deployed**. Still to do: the TRA target (after the
+AutoDeploy cold resize job) and the CCNG client side.
 
 **Deployed and verified on v49: 2.6.0** (Job 214 — Deploy Assistant Team, 2026-12-21
 22:15–22:25 CET, `failed=0`): lifecycle test and real-CLI idle test passed for
@@ -34,14 +35,14 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
   workers, Codex reviewer conversation ignored when a team stops.
 - 2.5.x: `team watch` shows a colored header and closing line per message.
 - 2.6.0: the header and closing line show the send time (Austrian time).
-- 2.7.0/2.7.1 (source): MCP server for CCNG; its functional test uses `ansible.mcp`.
+- 2.7.x/2.8.0 (source): MCP server for CCNG; 2.8.0: localhost only, on-host check.
 
 ### Open decisions and next steps (2026-12-22)
 
 | Topic | State | Next step |
 |---|---|---|
 | Run assistant-team on a TRA VM, cold resize | **decided 2026-12-22** (direction); not implemented | plan: AutoDeploy cold resize of the TRA VM (6 vCPU, 20992 MiB, +40G disk), install onto TRA, MCP on localhost, retire the team VM (no move of `devteam1`, user 2026-12-22) |
-| MCP server on the VM for CCNG | **implemented in source 2.7.0** (decisions 2026-12-22: official MCP Python SDK from PyPI, read and write, HTTPS with a self-signed certificate, token, direct internal network) | hub sync of `ansible.mcp` on v49, deployer run, Job template 51, Codex client test at CCNG registration |
+| MCP server on the VM for CCNG | **implemented in source 2.7.0** (decisions 2026-12-22: official MCP Python SDK from PyPI, read and write, HTTPS with a self-signed certificate, token, direct internal network) | TRA target after the AutoDeploy cold resize job; CCNG client side; Codex client test |
 | Development tools for workers (`ansible-core`, `ansible-lint`, `yamllint`) | one shared read-only tool directory agreed in principle; workers install extras in their own home or the project workspace | user: tool list and approval of the installation |
 | Git work in the shared workspace | proposal: one `git worktree` per worker, so a branch change does not affect the others | user decision |
 | Vault password files and the secrets repository in the project workspace | not provided; workers report this as a blocker | user decision (all visible workers would see the passwords) |
@@ -197,11 +198,11 @@ An MCP server on the VM lets CCNG workers read the team discussion and send
 messages (user decisions 2026-12-22). Code: `app/mcp/team-mcp-server.py`;
 installation: `playbooks/roles/assistant_team/tasks/mcp.yml`.
 
-- **Transport**: MCP streamable HTTP at `https://<VM address>:8443/mcp`,
-  stateless, JSON responses. Direct connection on the internal network, not
-  through AAP.
-- **TLS**: a self-signed server certificate (`CA:FALSE`, `serverAuth`, the VM
-  address as IP subject alternative name, 5 years). Clients trust this
+- **Transport**: MCP streamable HTTP at `https://127.0.0.1:8443/mcp`,
+  stateless, JSON responses. Clients are CCNG workers on the same TRA host;
+  no plain HTTP, also not on localhost (user decision 2026-12-22).
+- **TLS**: a self-signed server certificate (`CA:FALSE`, `serverAuth`, SAN
+  `127.0.0.1` and `localhost`, 5 years). Clients trust this
   certificate file directly. Codex uses rustls/webpki, which rejects a server
   certificate marked `CA:TRUE` (the `openssl req -x509` default); whether it
   accepts this `CA:FALSE` form is verified at the CCNG registration. Fallback:
@@ -225,9 +226,8 @@ installation: `playbooks/roles/assistant_team/tasks/mcp.yml`.
   `~/ac-agents/mcp/private/` (mode 0600).
 - **Inputs** (credential "Assistant Team inputs", values Vault-encrypted in
   the private repository): `assistant_team_mcp_token`,
-  `assistant_team_mcp_certificate`, `assistant_team_mcp_key` (PEM). The
-  credential also sets `SSL_CERT_FILE` to the certificate for the job (trust
-  for `ansible.mcp`). Without a token the server is not installed.
+  `assistant_team_mcp_certificate`, `assistant_team_mcp_key` (PEM). Without a
+  token the server is not installed.
 - **Dependencies**: `app/mcp/requirements.txt` pins the direct dependency
   `mcp==2.4.0`; pip resolves the transitive packages within the SDK's ranges.
   Agent choice: the workstation has no pip and no Python 3.11+, so a full lock
@@ -244,16 +244,15 @@ command, the project database (read-only) and the broker socket. The SDK's
 own bearer authentication expects an OAuth authorization server; a small
 token check in front of the app is used instead.
 
-**Tested scope** (`playbooks/functional-test.yml`, last plays, with
-`ansible.mcp` 1.1.1 from the automation node over the network, as a CCNG
-client would connect): TLS with the certificate as trust anchor, bearer
-token, the five tools, `list_projects`, then `status` and the last 5 messages
-(`messages`, limit 5) of every running project, and the refusal of
-`send_message` for an unknown project. **Not covered**: a real
-`send_message` (it would write into a team's discussion), `summary`, and the
-HTTP 401 answer without a token (`ansible.mcp` always sends the token; no
-`uri` calls by user decision). Prerequisite: `ansible.mcp` and `ansible.utils`
-in the target AAP's hub (AutoDeploy Base list).
+**Tested scope** (`playbooks/functional-test.yml`, last task): on the host
+itself, `app/mcp/check-mcp.py` connects like a CCNG worker with the official
+MCP client (HTTPS on 127.0.0.1, the certificate as the only trust anchor, the
+token): HTTP 401 without the token, the five tools, `list_projects`, then
+`status` and the last 5 messages of every running project, and the refusal
+of `send_message` for an unknown project. Pass/fail is the exit status.
+**Not covered**: a real `send_message` (it would write into a team's
+discussion) and `summary`. Why a script: `ansible.mcp` runs on the automation
+controller and cannot reach a server that listens only on localhost.
 
 ## Repository layout
 

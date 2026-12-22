@@ -33,6 +33,7 @@
     mode: "0600"
   loop:
     - team-mcp-server.py
+    - check-mcp.py
     - requirements.txt
   notify: Restart the MCP server
 
@@ -78,8 +79,7 @@
 - name: Load changed units now
   ansible.builtin.meta: flush_handlers
 
-# The VM has no host firewall (firewalld is not installed, checked 2026-12-22),
-# so no port has to be opened.
+# The server listens on 127.0.0.1 only; no firewall port is opened.
 - name: Enable and start the MCP server
   become: true
   become_user: "{{ assistant_team_user }}"

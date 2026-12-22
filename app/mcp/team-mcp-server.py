@@ -2,8 +2,9 @@
 """MCP server for the assistant team: read the team discussion and send messages.
 
 Runs as the runtime account in its own Python environment (official MCP Python
-SDK) and serves MCP over HTTPS (streamable HTTP, path /mcp) on the internal
-network. Every request needs the bearer token. Clients: CCNG workers.
+SDK) and serves MCP over HTTPS (streamable HTTP, path /mcp) on 127.0.0.1 of
+the TRA host. Every request needs the bearer token. Clients: CCNG workers on
+the same host.
 
 Reason: no Ansible module or existing tool offers the team discussion over MCP.
 Justification: [MCP server](../../README.md#mcp-server-for-ccng).

@@ -1,5 +1,18 @@
 # Design decisions history
 
+## 2.8.0: MCP server on localhost, check on the host — 2026-12-22 CET
+
+Implements the approved plan for assistant-team part (4): the MCP server
+listens on 127.0.0.1 (systemd unit); `app/mcp/check-mcp.py` checks it on the
+host with the official MCP client (HTTPS, certificate as trust anchor, token;
+401 without token, tools, status and last 5 messages of each running project,
+send refusal), called from the functional test. The `ansible.mcp` plays and
+its project requirement are removed; the private repository replaces the
+certificate (SAN `127.0.0.1`, `localhost`) and drops the `SSL_CERT_FILE`
+injector (private 0.8.0). Not deployed; the TRA target follows after the
+AutoDeploy cold resize job. Open: `ansible.mcp`/`ansible.utils` stay in the
+AutoDeploy Base hub list without a consumer (user to decide keep or remove).
+
 ## Direction: run assistant-team on a TRA VM, resized live — 2026-12-22 CET
 
 User decision (2026-12-22, in chat; proposed by the user): move assistant-team
