@@ -2,6 +2,8 @@
 
 ## 2.7.0: MCP server for CCNG implemented in source — 2026-12-22 CET
 
+Implementation commit: `8d3bcb9`.
+
 User direction (2026-12-22, in chat): start the implementation. Source 2.7.0
 adds `app/mcp/team-mcp-server.py` and its installation (`tasks/mcp.yml`, a
 systemd user unit, Python 3.12 from AppStream, MCP SDK `mcp==2.4.0` from PyPI
