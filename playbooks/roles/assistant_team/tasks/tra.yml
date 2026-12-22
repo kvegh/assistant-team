@@ -1,0 +1,91 @@
+---
+# Grow the selected TRA VM for the assistant team (playbooks/deploy.yml,
+# first play; user decisions 2026-12-22). Target = the TRA's own size (its
+# AutoDeploy inventory entry `vm`) + assistant_team_vm_size. The AutoDeploy
+# job "Resize VM (cold)" shuts the VM down, grows it, starts it and records
+# the new size in the inventory entry; it changes nothing when the VM already
+# has the target size. CCNG on the TRA is stopped cleanly before the resize
+# and started again afterwards.
+#
+# The first run stores its target on the VM. Later runs reuse it, because the
+# inventory entry then already holds the grown size and adding the team size
+# again would grow the VM a second time. A run whose resize failed repeats it
+# with the same target. Delete the file only to plan a new target on purpose.
+
+- name: Read the size target of an earlier run
+  ansible.builtin.slurp:
+    src: "{{ assistant_team_vm_target_file }}"
+  register: assistant_team_vm_stored
+  # A missing file means that no earlier run planned a resize.
+  failed_when: false
+
+- name: Plan the size target
+  ansible.builtin.set_fact:
+    assistant_team_vm_target: >-
+      {{ assistant_team_vm_stored.content | b64decode | from_json
+         if assistant_team_vm_stored.content is defined else
+         {'vcpus': vm.vcpus | int + assistant_team_vm_size.vcpus,
+          'memory_mib': vm.memory_mib | int + assistant_team_vm_size.memory_mib,
+          'disk_size': (vm.disk_size[:-1] | int + assistant_team_vm_size.disk_gib) ~ 'G'} }}
+
+- name: Keep the size target on the VM
+  ansible.builtin.copy:
+    content: "{{ assistant_team_vm_target | to_nice_json }}\n"
+    dest: "{{ assistant_team_vm_target_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+# The inventory entry is synced from Git when the job starts (AutoDeploy
+# inventory source, update on launch), so it shows the size of the last
+# successful resize.
+- name: Stop CCNG, grow the VM and start CCNG again
+  when: >-
+    assistant_team_vm_target !=
+    {'vcpus': vm.vcpus | int, 'memory_mib': vm.memory_mib | int, 'disk_size': vm.disk_size}
+  block:
+    - name: Find the CCNG unit
+      ansible.builtin.service_facts:
+
+    # A clean stop before the shutdown of the VM (system unit, User=ccng,
+    # command-center-ng: ansible/deploy_command_center.yml). A TRA without
+    # CCNG has nothing to stop.
+    - name: Stop CCNG
+      ansible.builtin.systemd_service:
+        name: "{{ assistant_team_ccng_service }}"
+        state: stopped
+      when: assistant_team_ccng_service in ansible_facts.services
+
+    - name: Resize the VM with the AutoDeploy job "Resize VM (cold)"
+      ansible.controller.job_launch:
+        aap_hostname: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') or lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
+        aap_token: "{{ lookup('ansible.builtin.env', 'AAP_TOKEN') or lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
+        aap_validate_certs: true
+        name: Resize VM (cold)
+        organization: Default
+        extra_vars:
+          resize_vm_name: "{{ inventory_hostname }}"
+          resize_vcpus: "{{ assistant_team_vm_target.vcpus }}"
+          resize_memory_mib: "{{ assistant_team_vm_target.memory_mib }}"
+          resize_disk_size: "{{ assistant_team_vm_target.disk_size }}"
+        wait: true
+        interval: 10
+        timeout: 3600
+      register: assistant_team_resize_job
+      failed_when: assistant_team_resize_job is failed or assistant_team_resize_job.status | default('') != 'successful'
+      delegate_to: localhost
+      become: false
+      # Credential "AutoDeploy - AAP API" (token).
+      no_log: "{{ assistant_team_no_log | default(false) }}"
+
+    - name: Wait until the VM accepts the SSH login again
+      ansible.builtin.wait_for_connection:
+        timeout: 900
+  always:
+    # The boot after the resize starts an enabled CCNG. This also starts it
+    # when the resize changed nothing or failed after the stop.
+    - name: Start CCNG again
+      ansible.builtin.systemd_service:
+        name: "{{ assistant_team_ccng_service }}"
+        state: started
+      when: assistant_team_ccng_service in ansible_facts.services | default({})

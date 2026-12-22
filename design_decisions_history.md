@@ -1,5 +1,72 @@
 # Design decisions history
 
+## 2.12.0: install onto a marked TRA VM with a cold resize; CCNG MCP entries — 2026-12-22 CET
+
+Implements the user decisions of 2026-12-22 (in chat; entry below and the
+TRA entries): deploying the use case creates only AAP objects; "Deploy
+Assistant Team" installs onto a chosen, newly deployed TRA VM that carries the
+AutoDeploy marker `vm_assistant_team_allowed`; the team writes its MCP
+connection for CCNG's Codex and Claude on that TRA. The old inventory
+"Assistant Team", its host and the old VM are kept for now (their retirement
+is a separate later user decision); no job template uses them.
+
+Changes:
+- `playbooks/deploy.yml`: survey input `tra_vm_name` (inventory
+  "AutoDeploy"). First play (localhost) requires a name `tra-<flavour>-vNN`
+  that exists in the inventory, has the marker and a `disk_size`. Second play
+  runs the new `tasks/tra.yml`: target = TRA size from its inventory entry
+  `vm` + `assistant_team_vm_size` (one block in `vars/main.yml`: 4 vCPUs,
+  12800 MiB, 40G; a dev/aiops TRA becomes 6, 20992, 60G); when the entry
+  differs from the target it stops `command-center-ng.service` (system unit,
+  `User=ccng`, from command-center-ng `ansible/deploy_command_center.yml`)
+  with `systemd_service`, launches "Resize VM (cold)" with the certified
+  `ansible.controller.job_launch` (pattern of the TRA use case's
+  `launch-job.yml`, credential "AutoDeploy - AAP API") and waits for success,
+  waits for SSH and starts CCNG again (`state: started`). Then the role and
+  the functional test as before, on the TRA host.
+- `functional-test.yml`: targets `tra_vm_name`, with the same existence check.
+- New `tasks/ccng.yml` (only with an MCP token): certificate as system trust
+  anchor `/etc/pki/ca-trust/source/anchors/assistant-team-mcp.crt` with an
+  `update-ca-trust extract` handler; Codex block with its own marker
+  `# {mark} assistant-team MCP` in `~ccng/ccng-wd/codex/config.toml`; Claude
+  `claude mcp add-json --scope user assistant_team` as `ccng` with `HOME` and
+  `CLAUDE_CONFIG_DIR`, only when missing or different (reads `.claude.json`
+  first). Secret tasks use the `assistant_team_no_log` switch. CCNG account
+  and paths are role defaults `assistant_team_ccng_*` (values of the TRA
+  use case's `tra-common.yml`).
+- `collections/requirements.yml`: `ansible.controller` 4.8.11 (same pin as
+  AutoDeploy Base).
+- README (Deploy, Configuration, MCP, Functional test, gaps), README.TLDR.md.
+- Private companion 0.10.0: stage `usecase-infra/` → `aap-content/`, workflow
+  removed, job templates on inventory "AutoDeploy" with survey `tra_vm_name`
+  and the former group settings as extra variables.
+
+Agent choices:
+- The first run stores its size target in `/etc/assistant-team-vm-size.json`
+  on the VM, and later runs reuse it. Reason: "Resize VM (cold)" records the
+  grown size in the inventory entry, so "entry + team size" would grow the VM
+  again on every rerun. Alternatives: a copy of the TRA flavour sizes in this
+  project (duplicated data), or always launching the resize (grows again).
+- CCNG is stopped and the resize launched only when the inventory entry
+  differs from the target, so a rerun does not stop CCNG. CCNG is started
+  again in an `always` right after the resize (also after a failed resize),
+  before the installation, not after the test; the boot after a resize
+  already starts an enabled CCNG at that point. A TRA without the CCNG unit
+  is not stopped or started.
+- A localhost check play in `deploy.yml` and `functional-test.yml`: an
+  unknown `tra_vm_name` would otherwise skip all plays and report success.
+- The former group variables (`assistant_team_user`, Vertex settings,
+  `assistant_team_gcloud`) move to job template extra variables, as the TRA
+  use case keeps its plain settings in job templates.
+- A different Claude entry is removed and added again (`add-json` refuses an
+  existing name), as the TRA use case does.
+
+Verification: YAML parse, Ansible syntax check (stub of
+`ansible.controller.job_launch`), a local localhost check of the size and
+Claude comparison expressions. Not verified: no AAP run, no resize, no CCNG
+stop/start, no Codex/Claude connection to the server.
+Implementation commit: pending (recorded in the next commit).
+
 ## Use case deployment creates AAP objects only — 2026-12-22 CET
 
 User decision (2026-12-22, in chat): deploying the assistant-team use case

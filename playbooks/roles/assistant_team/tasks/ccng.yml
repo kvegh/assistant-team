@@ -1,0 +1,86 @@
+---
+# CCNG client side of the MCP server (user decisions 2026-12-22): CCNG's
+# Codex and Claude workers on the same TRA reach the server at
+# https://127.0.0.1:<port>/mcp. Runs after mcp.yml, only with a token.
+# - The server certificate becomes a system trust anchor: Codex uses the
+#   system trust store; Claude on a TRA reads the system bundle through
+#   NODE_EXTRA_CA_CERTS (TRA use case).
+# - Codex: one managed block in CODEX_HOME/config.toml with its own marker;
+#   other blocks (for example the TRA's AAP MCP servers) stay unchanged.
+# - Claude: one user-scope MCP connection through the native CLI.
+# Removal: setting the token empty later does not remove these entries (same
+# open gap as the server, README "MCP server for CCNG").
+
+- name: Trust the MCP server certificate system-wide
+  ansible.builtin.copy:
+    content: "{{ assistant_team_mcp_certificate | trim }}\n"
+    dest: "{{ assistant_team_mcp_trust_anchor }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Refresh the system CA trust
+
+- name: Register the MCP server for CCNG's Codex and Claude
+  become: true
+  become_user: "{{ assistant_team_ccng_user }}"
+  vars:
+    assistant_team_ccng_mcp_url: "https://127.0.0.1:{{ assistant_team_mcp_port }}/mcp"
+    # Same form as Claude stores it in .claude.json, so the comparison below
+    # finds an unchanged entry.
+    assistant_team_ccng_claude_server:
+      type: http
+      url: "{{ assistant_team_ccng_mcp_url }}"
+      headers:
+        Authorization: "Bearer {{ assistant_team_mcp_token }}"
+    assistant_team_ccng_claude_servers: >-
+      {{ (assistant_team_ccng_claude_state.content | b64decode | from_json).mcpServers | default({})
+         if assistant_team_ccng_claude_state.content is defined else {} }}
+    assistant_team_ccng_claude_current: "{{ assistant_team_ccng_claude_servers.get(assistant_team_ccng_mcp_name) }}"
+    assistant_team_ccng_claude_env:
+      HOME: "{{ assistant_team_ccng_home }}"
+      CLAUDE_CONFIG_DIR: "{{ assistant_team_ccng_claude_config_dir }}"
+  block:
+    # JSON strings are valid TOML strings.
+    - name: Register the MCP server for Codex
+      ansible.builtin.blockinfile:
+        path: "{{ assistant_team_ccng_codex_home }}/config.toml"
+        create: true
+        mode: "0600"
+        marker: "# {mark} assistant-team MCP"
+        block: |
+          [mcp_servers.{{ assistant_team_ccng_mcp_name }}]
+          url = {{ assistant_team_ccng_mcp_url | to_json }}
+          http_headers = { Authorization = {{ ('Bearer ' ~ assistant_team_mcp_token) | to_json }} }
+      no_log: "{{ assistant_team_no_log | default(false) }}"
+
+    - name: Read the Claude user state
+      ansible.builtin.slurp:
+        src: "{{ assistant_team_ccng_claude_config_dir }}/.claude.json"
+      register: assistant_team_ccng_claude_state
+      # A missing file means that Claude has no user-scope connections yet.
+      failed_when: false
+      no_log: "{{ assistant_team_no_log | default(false) }}"
+
+    # No module manages Claude's user-scope MCP list; the native CLI owns
+    # it. add-json refuses an existing name, so a different entry is removed
+    # first. The commands run only when the entry is missing or different.
+    - name: Remove a different Claude MCP connection
+      ansible.builtin.command:
+        argv: ["{{ assistant_team_ccng_claude }}", mcp, remove, --scope, user, "{{ assistant_team_ccng_mcp_name }}"]
+      environment: "{{ assistant_team_ccng_claude_env }}"
+      when:
+        - assistant_team_ccng_mcp_name in assistant_team_ccng_claude_servers
+        - assistant_team_ccng_claude_current != assistant_team_ccng_claude_server
+      changed_when: true
+      no_log: "{{ assistant_team_no_log | default(false) }}"
+
+    - name: Add the Claude MCP connection at user scope
+      ansible.builtin.command:
+        # A string command keeps the JSON text; a lone "{{ x | to_json }}" argument would become a mapping.
+        cmd: >-
+          {{ assistant_team_ccng_claude | quote }} mcp add-json --scope user
+          {{ assistant_team_ccng_mcp_name | quote }} {{ assistant_team_ccng_claude_server | to_json | quote }}
+      environment: "{{ assistant_team_ccng_claude_env }}"
+      when: assistant_team_ccng_claude_current != assistant_team_ccng_claude_server
+      changed_when: true
+      no_log: "{{ assistant_team_no_log | default(false) }}"

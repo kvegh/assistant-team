@@ -3,6 +3,13 @@
 A team of native AI coding CLIs (Claude Code, Codex, Gemini CLI, Mistral Vibe,
 Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 
+- **2.12.0** (source, not run on AAP): installs onto a selected, newly
+  deployed TRA VM with the marker `vm_assistant_team_allowed`. Deploying the
+  use case creates only the AAP objects; "Deploy Assistant Team" (survey
+  `tra_vm_name`) stops CCNG, grows the TRA by 4 vCPUs, 12800 MiB and 40G with
+  AutoDeploy's "Resize VM (cold)", starts CCNG again, installs, registers the
+  MCP server for CCNG's Codex and Claude, and runs the functional test. The
+  old team VM path is superseded; its AAP objects remain until retirement.
 - **2.11.0** (source, not deployed, images not built yet): the four worker
   images are built on UBI 9 (digest-pinned) with Red Hat RPMs, including
   `ansible-core`, `ansible-lint` and `yamllint`, plus `ripgrep` from EPEL 9;
@@ -34,18 +41,19 @@ Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 - **2.2.0** installs onto an existing VM that AutoDeploy owns. Playbook
   `playbooks/deploy.yml`: install, then the functional test. The project's own
   VM creation, shutdown, retire and receipt code is removed. `app/` is unchanged.
-- **Deploy**: create the VM with the shared AutoDeploy jobs (Define new VM,
-  Deploy defined VMs, Configure RHEL OS), then run "Deploy defined UseCases to
-  AAP" with `assistant_team`. It applies the private `usecase-infra/` stage and
-  starts "Deploy External Prerequirements: assistant_team" → "Deploy Assistant Team".
-- **Secrets**: saved logins and the Vertex project reach the job through the
-  credential "Assistant Team inputs"; SSH uses the Base credential
-  "AutoDeploy - Hypervisor SSH".
+- **Deploy** (2.12.0): deploy a new TRA ("Deploy TRA"); run "Deploy defined
+  UseCases to AAP" with `assistant_team` (applies the private `aap-content/`
+  stage, objects only); then launch "Deploy Assistant Team" with
+  `tra_vm_name`. Prerequisite: AutoDeploy stage 70 delivered "Resize VM (cold)".
+- **Secrets**: saved logins, the Vertex project and the MCP inputs reach the
+  job through the credential "Assistant Team inputs"; SSH uses the Base
+  credential "AutoDeploy - Hypervisor SSH", the resize launch
+  "AutoDeploy - AAP API".
 - **Status**: 2.6.0 runs on v49; team `devteam1` (8 custom roles) works.
   Model access is verified only through real team runs.
 - **Open decisions**: Git worktrees,
   Vault files in the workspace, shared logins. See the README
   section "Open decisions and next steps".
-- **Removal**: AutoDeploy's shared "Retire VMs" removes the VM as one unit.
+- **Removal**: "Retire TRA" removes the TRA VM with the team as one unit.
 
 Details: [README.md](README.md). Decisions: [design_decisions_history.md](design_decisions_history.md).

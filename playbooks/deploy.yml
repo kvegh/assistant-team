@@ -1,32 +1,72 @@
 ---
-# Install the assistant team on its existing VM, then run the functional test.
+# Install the assistant team on a selected TRA VM, then run the functional
+# test (user decisions 2026-12-22).
 #
-# Job template "Deploy Assistant Team" (AAP inventory "Assistant Team"), the
-# only node of the workflow "Deploy External Prerequirements: assistant_team"
-# that the AutoDeploy use case deployer starts. AutoDeploy owns the VM: create
-# it with the shared Base jobs "Define new VM", "Deploy defined VMs" and
-# "Configure RHEL OS" (registration, root growth, update) before this job.
+# Job template "Deploy Assistant Team" (AAP inventory "AutoDeploy"), started
+# by hand with the survey answer tra_vm_name; deploying the use case only
+# creates the AAP objects. Order:
+#   1. require a TRA name tra-<flavour>-vNN that exists in the inventory and
+#      carries the AutoDeploy marker vm_assistant_team_allowed (Define new VM
+#      writes it for new TRA guests only);
+#   2. stop CCNG, grow the VM by the team's size with the AutoDeploy job
+#      "Resize VM (cold)", wait for SSH, start CCNG again (tasks/tra.yml);
+#   3. install or converge the assistant team, its MCP server and the MCP
+#      connection of CCNG's Codex and Claude (role assistant_team);
+#   4. functional test (functional-test.yml).
 #
 # Inputs:
-# - host variables of the "assistant_team" group (private CaC): ansible_host,
-#   assistant_team_user, assistant_team_vertex_settings
-#   (the Vertex settings without the project), assistant_team_gcloud;
+# - survey: tra_vm_name (exact AutoDeploy inventory name);
+# - job template extra variables (private CaC): assistant_team_user,
+#   assistant_team_vertex_settings (the Vertex settings without the project),
+#   assistant_team_gcloud;
 # - credential "Assistant Team inputs" (extra variables, secret):
-#   assistant_team_vertex_project and assistant_team_saved_logins (YAML list of
-#   {path, content}; an empty value restores nothing);
-# - machine credential of the automation account on the VM.
+#   assistant_team_vertex_project, assistant_team_saved_logins (YAML list of
+#   {path, content}; an empty value restores nothing) and the MCP inputs;
+# - credential "AutoDeploy - Hypervisor SSH" (automation account on the VM)
+#   and "AutoDeploy - AAP API" (launches "Resize VM (cold)").
 #
-# Rerunnable: the installation converges; the functional test uses its own
-# disposable projects (see functional-test.yml).
+# Rerunnable: the resize target of the first run is reused, so a repeat run
+# does not grow the VM again or stop CCNG; the installation converges; the
+# functional test uses its own disposable projects.
+
+- name: Require a marked TRA VM
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    # A name without an inventory host would skip every later play and
+    # report success without installing anything.
+    - name: Require one existing TRA with the assistant-team marker and a recorded size
+      ansible.builtin.assert:
+        that:
+          - tra_vm_name is match('^tra-[a-z0-9]+-v[0-9]{2}$')
+          - tra_vm_name in groups['all']
+          - hostvars[tra_vm_name].vm_assistant_team_allowed | default(false) is true
+          - hostvars[tra_vm_name].vm.disk_size | default('') is match('^[0-9]+G$')
+        fail_msg: >-
+          Set tra_vm_name to one AutoDeploy inventory host named tra-<flavour>-vNN whose entry has
+          vm_assistant_team_allowed: true (a TRA defined after the marker was introduced) and a disk_size.
+        quiet: true
+
+- name: Grow the TRA VM for the assistant team
+  hosts: "{{ tra_vm_name }}"
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Resize the VM cold if needed
+      ansible.builtin.import_role:
+        name: assistant_team
+        tasks_from: tra.yml
 
 - name: Install the assistant team
-  hosts: assistant_team
+  hosts: "{{ tra_vm_name }}"
   become: true
   roles:
     - role: assistant_team
       # The project ID is a credential input so that the CaC keeps all
       # Vault-encrypted values in one AAP credential; the other Vertex
-      # settings are plain host variables.
+      # settings are plain job template variables.
       assistant_team_vertex: "{{ assistant_team_vertex_settings | combine({'project': assistant_team_vertex_project}) }}"
       assistant_team_logins: "{{ assistant_team_saved_logins | default('[]', true) | string | from_yaml }}"
 

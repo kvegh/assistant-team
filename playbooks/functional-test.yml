@@ -1,7 +1,8 @@
 ---
-# Functional test of the deployed assistant team, on the VM, without logins
-# or model calls. Last step of playbooks/deploy.yml; also the job template
-# "Assistant Team - Functional Test" (AAP inventory "Assistant Team").
+# Functional test of the deployed assistant team, on the TRA VM, without
+# logins or model calls. Last step of playbooks/deploy.yml; also the job
+# template "Assistant Team - Functional Test" (AAP inventory "AutoDeploy",
+# survey answer tra_vm_name).
 #   1. `team --help` answers with the project commands;
 #   2. `team setup --list` shows all eight login profiles installed (and,
 #      for information, which have saved credentials);
@@ -23,11 +24,25 @@
 #      messages of each running project, send refusal; skipped without token.
 # Fails on the first step that does not hold.
 #
-# Host variable: assistant_team_user (runtime account), from the AAP
-# inventory.
+# Inputs: tra_vm_name (exact AutoDeploy inventory name) and
+# assistant_team_user (runtime account), job template variables.
+
+- name: Require the selected TRA VM
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    # A name without an inventory host would skip every test play and report
+    # success without testing anything.
+    - name: Require one existing inventory host
+      ansible.builtin.assert:
+        that: tra_vm_name in groups['all']
+        fail_msg: Set tra_vm_name to the AutoDeploy inventory name of the TRA with the assistant team.
+        quiet: true
 
 - name: Functional test of the assistant team
-  hosts: assistant_team
+  hosts: "{{ tra_vm_name }}"
   gather_facts: false
   become: true
   tasks:
@@ -95,7 +110,7 @@
 # send would write into a team's discussion. Skipped when the job has no MCP
 # token (credential not attached, for example in "Assistant Team - Functional Test").
 - name: Prepare the MCP client manifest
-  hosts: assistant_team
+  hosts: "{{ tra_vm_name }}"
   gather_facts: false
   tasks:
     - name: Write the manifest of ansible.mcp on the automation node
@@ -117,7 +132,7 @@
             mode: "0600"
 
 - name: Functional test of the MCP server
-  hosts: assistant_team
+  hosts: "{{ tra_vm_name }}"
   gather_facts: false
   connection: ansible.mcp.mcp
   vars:

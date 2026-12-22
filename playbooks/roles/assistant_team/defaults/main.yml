@@ -38,3 +38,19 @@ assistant_team_mcp_token: ""
 assistant_team_mcp_certificate: ""
 assistant_team_mcp_key: ""
 assistant_team_mcp_port: 8443
+
+# TRA VM and Command Center NG (CCNG) on it (tasks/tra.yml, tasks/ccng.yml).
+# Defaults match the TRA use case (ai-dev-environment, vars/tra-common.yml):
+# account ccng, workspace ~/ccng-wd with CODEX_HOME codex/ and the Claude
+# configuration claude/, the pinned Claude binary /usr/local/bin/claude.
+# CCNG runs as the system unit below (User=ccng); it is stopped for the cold
+# resize and started again afterwards.
+assistant_team_ccng_user: ccng
+assistant_team_ccng_home: "/home/{{ assistant_team_ccng_user }}"
+assistant_team_ccng_workspace: "{{ assistant_team_ccng_home }}/ccng-wd"
+assistant_team_ccng_codex_home: "{{ assistant_team_ccng_workspace }}/codex"
+assistant_team_ccng_claude_config_dir: "{{ assistant_team_ccng_workspace }}/claude"
+assistant_team_ccng_claude: /usr/local/bin/claude
+assistant_team_ccng_service: command-center-ng.service
+# Name of the MCP connection in the Codex and Claude configuration.
+assistant_team_ccng_mcp_name: assistant_team

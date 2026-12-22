@@ -10,6 +10,19 @@ assistant_team_connector: "{{ assistant_team_root }}/agent-connector"
 assistant_team_models: "{{ assistant_team_root }}/model-environments"
 assistant_team_mcp_root: "{{ assistant_team_root }}/mcp"
 
+# Resources the assistant team adds to a TRA VM (user decision 2026-12-22).
+# tra.yml adds them to the TRA's own size (its AutoDeploy inventory entry)
+# and grows the VM with the AutoDeploy job "Resize VM (cold)"; a dev or aiops
+# TRA (2 vCPUs, 8192 MiB, 20G) becomes 6 vCPUs, 20992 MiB, 60G.
+assistant_team_vm_size:
+  vcpus: 4
+  memory_mib: 12800
+  disk_gib: 40
+# The size target of the first run, reused by later runs (tasks/tra.yml).
+assistant_team_vm_target_file: /etc/assistant-team-vm-size.json
+# System trust anchor of the MCP server certificate for CCNG (tasks/ccng.yml).
+assistant_team_mcp_trust_anchor: /etc/pki/ca-trust/source/anchors/assistant-team-mcp.crt
+
 # Environment of the tasks that run as the runtime account and talk to its
 # user manager (podman, systemctl --user).
 assistant_team_user_env:

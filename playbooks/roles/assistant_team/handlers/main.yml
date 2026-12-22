@@ -15,3 +15,9 @@
     name: assistant-team-mcp.service
     scope: user
     state: restarted
+
+# RHEL root-store refresh has no module (same gap as the TRA use case).
+- name: Refresh the system CA trust
+  ansible.builtin.command:
+    argv: [update-ca-trust, extract]
+  changed_when: true

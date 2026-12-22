@@ -11,3 +11,7 @@ collections:
     version: 1.1.1
   - name: ansible.utils
     version: 6.1.1
+  # Certified: job_launch starts the AutoDeploy job "Resize VM (cold)"
+  # (tasks/tra.yml). Same pin as the AutoDeploy Base project.
+  - name: ansible.controller
+    version: 4.8.11

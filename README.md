@@ -14,7 +14,17 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.11.0 source (2026-12-22 CET)
+## Current state — 2.12.0 source (2026-12-22 CET)
+
+**Source 2.12.0** (TRA target): the assistant team installs onto a selected,
+newly deployed TRA VM. Deploying the use case creates only the AAP objects;
+"Deploy Assistant Team" is started by hand with the TRA name. It stops CCNG,
+grows the TRA with the AutoDeploy job "Resize VM (cold)", installs the team
+and its MCP server, registers the MCP server for CCNG's Codex and Claude, and
+runs the functional test. See [Deploy](#deploy). Ansible syntax check and YAML
+parse passed; **not run on AAP yet**. The former team VM path (inventory
+"Assistant Team", host `assistant-team`) is superseded; its AAP objects and
+the VM remain until a separate retirement decision.
 
 **Source 2.11.0** (images): the four harness images are built on UBI 9 with
 Red Hat packages and contain the workers' development tools (`ansible-core`,
@@ -27,9 +37,7 @@ build). **Source 2.10.0** (application): the project config is YAML; a role
 leads only when marked `teamleader: true` (no implicit lead); the role key is
 `agent_profile` (old JSON configs and `profile` still read). **Source
 2.7.x–2.9.0** adds the [MCP server for CCNG](#mcp-server-for-ccng) and
-prepares the move onto a new TRA VM. Nothing of 2.7.0–2.11.0 is deployed.
-Still to do: the TRA target (AutoDeploy cold resize job ready in source) and
-the CCNG client entry.
+prepares the move onto a new TRA VM. Nothing of 2.7.0–2.12.0 is deployed.
 
 **Deployed and verified on v49: 2.6.0** (Job 214 — Deploy Assistant Team, 2026-12-21
 22:15–22:25 CET, `failed=0`): lifecycle test and real-CLI idle test passed for
@@ -46,13 +54,14 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 - 2.7.x–2.9.0 (source): MCP server for CCNG; 2.9.0: localhost and internal network, `ansible.mcp` smoke test.
 - 2.10.0 (source): YAML project config, marked team leader (`teamleader: true`), key `agent_profile`.
 - 2.11.0 (source): UBI 9 images with `ansible-core`, `ansible-lint`, `yamllint`, `ripgrep`; image revision in the tag; profiles on host Node.js 22 and Python 3.12.
+- 2.12.0 (source): install onto a marked TRA VM with a cold resize (`tra_vm_name`); use case deployment creates AAP objects only; MCP connection for CCNG's Codex and Claude.
 
 ### Open decisions and next steps (2026-12-22)
 
 | Topic | State | Next step |
 |---|---|---|
-| Run assistant-team on a TRA VM, cold resize | **decided 2026-12-22** (direction); not implemented | plan: AutoDeploy cold resize of the TRA VM (6 vCPU, 20992 MiB, +40G disk), install onto TRA, MCP on localhost, retire the team VM (no move of `devteam1`, user 2026-12-22) |
-| MCP server on the VM for CCNG | **implemented in source 2.7.0** (decisions 2026-12-22: official MCP Python SDK from PyPI, read and write, HTTPS with a self-signed certificate, token, direct internal network) | TRA target after the AutoDeploy cold resize job; CCNG client side; Codex client test |
+| Run assistant-team on a TRA VM, cold resize | **implemented in source 2.12.0** (user decisions 2026-12-22); not run on AAP | deploy a new TRA (marker), apply the use case, run "Deploy Assistant Team" with `tra_vm_name`; retiring the old team VM and its AAP objects is a separate later user decision (no move of `devteam1`) |
+| MCP server on the VM for CCNG | **implemented in source 2.7.0**, CCNG client entries in 2.12.0 (decisions 2026-12-22: official MCP Python SDK from PyPI, read and write, HTTPS with a self-signed certificate, token, direct internal network) | first run on a TRA; check that Codex accepts the `CA:FALSE` certificate |
 | Development tools for workers (`ansible-core`, `ansible-lint`, `yamllint`) | **implemented in source 2.11.0** (user decisions 2026-12-22: Red Hat RPMs in UBI 9 images, `ripgrep` from EPEL 9); workers install extras in their own home or the project workspace | first image build on the target (not built yet) |
 | Git work in the shared workspace | proposal: one `git worktree` per worker, so a branch change does not affect the others | user decision |
 | Vault password files and the secrets repository in the project workspace | not provided; workers report this as a blocker | user decision (all visible workers would see the passwords) |
@@ -187,9 +196,12 @@ roles:
 
 ## Architecture
 
-- **VM**: `assistant-team` on the AutoDeploy hypervisor's internal network,
-  in the address range `assistant_team` of the shared AutoDeploy address
-  plan. Created by AutoDeploy's shared jobs from the RHEL 9.9 KVM image.
+- **VM** (since 2.12.0): a TRA VM `tra-<flavour>-vNN` of the TRA use case
+  (ai-dev-environment), with the AutoDeploy marker `vm_assistant_team_allowed`,
+  grown by 4 vCPUs, 12800 MiB and 40G for the team. CCNG runs on the same VM.
+  Before 2.12.0: the separate VM `assistant-team` (address range
+  `assistant_team`), superseded; it and its AAP objects remain until a
+  separate retirement decision.
 - **Container host**: the runtime account (`ac-agents`; the deployment does not
   set or lock its password) runs rootless Podman
   (certified `podman` role), lingers, has cpu/memory/pids delegated; SELinux
@@ -281,9 +293,22 @@ installation: `playbooks/roles/assistant_team/tasks/mcp.yml`.
   file is written after the first installation from the installed versions.
 - **Summary scope**: the summarizer and observer read only messages between
   roles, so `summary` does not include messages from `ccng`; `messages` does.
-- **Removal**: the server lives only on the VM; "Retire VMs" removes it.
-  Open gap: setting the token empty later does not stop or remove an
-  installed server.
+- **CCNG client side** (2.12.0, `tasks/ccng.yml`, only with a token): the
+  certificate becomes the system trust anchor
+  `/etc/pki/ca-trust/source/anchors/assistant-team-mcp.crt`
+  (`update-ca-trust extract`; Codex uses the system store, Claude on a TRA
+  reads the system bundle through `NODE_EXTRA_CA_CERTS`). Codex: a managed
+  block `# BEGIN/END assistant-team MCP` with `[mcp_servers.assistant_team]`
+  (URL `https://127.0.0.1:8443/mcp`, bearer header) in
+  `~ccng/ccng-wd/codex/config.toml`. Claude: user-scope connection
+  `assistant_team` with `claude mcp add-json --scope user`
+  (`CLAUDE_CONFIG_DIR=~ccng/ccng-wd/claude`), only when missing or different.
+  Account and paths are role defaults (`assistant_team_ccng_*`). New CCNG
+  sessions read the entries; running sessions keep their configuration.
+- **Removal**: the server and the CCNG entries live only on the TRA VM;
+  "Retire TRA" removes the VM. Open gaps: setting the token empty later does
+  not stop or remove an installed server or the CCNG entries; there is no
+  removal of the team alone from a TRA that stays.
 
 **Why custom code**: no Ansible module or existing tool serves the team
 discussion over MCP. The server is a thin layer over the existing `team`
@@ -306,7 +331,7 @@ Prerequisite: `ansible.mcp` and `ansible.utils` in the target AAP's hub
 
 | Path | Content |
 |---|---|
-| `playbooks/deploy.yml` | install on the existing VM, then the functional test |
+| `playbooks/deploy.yml` | check the TRA, cold resize, install on the TRA, then the functional test |
 | `playbooks/functional-test.yml` | functional test of the deployed software |
 | `playbooks/roles/assistant_team/` | installation role: host, images, broker and application, profiles, saved logins |
 | `app/` | application code (Python), starter prompts, SELinux module, MCP server (`app/mcp/`) |
@@ -314,33 +339,71 @@ Prerequisite: `ansible.mcp` and `ansible.utils` in the target AAP's hub
 
 ## Deploy
 
-The project follows the TRA-dev building blocks of the AutoDeploy use case
-deployer. All steps run on the target AAP (v49).
+Since 2.12.0 (user decisions 2026-12-22) the assistant team runs on a newly
+deployed TRA VM. All steps run on the target AAP.
 
-1. **VM** (once, shared AutoDeploy jobs): "Define new VM" (hypervisor
-   `ahvb`, address range `assistant_team`), "Deploy defined VMs",
-   "Configure RHEL OS" with the VM name. Size used: 4 vCPUs, 12800 MiB RAM,
-   40 GB disk.
-2. **AAP objects and install**: "Deploy defined UseCases to AAP" with use
-   case `assistant_team` and the target AAP. The deployer applies the private
-   `usecase-infra/` stage (project, inventory "Assistant Team" with the host,
-   credential type and credential "Assistant Team inputs", job templates,
-   workflow) and then starts the workflow
-   **"Deploy External Prerequirements: assistant_team"**. Its single node,
-   job template **"Deploy Assistant Team"**, runs `playbooks/deploy.yml`:
-   it installs or converges the assistant team, restores the saved logins
-   (best effort) and runs the functional test. The job log ends with the
-   login report per profile, then the test result.
+Prerequisites:
+- AutoDeploy Base with the job **"Resize VM (cold)"** (delivered by stage
+  70) and the credentials "AutoDeploy - Hypervisor SSH" and
+  "AutoDeploy - AAP API";
+- a TRA deployed with "Deploy TRA" (use case `tra`) **after** AutoDeploy
+  introduced the marker: its inventory entry has
+  `vm_assistant_team_allowed: true`. Older TRAs do not qualify;
+- enough free hypervisor memory for 12800 MiB more (the resize job checks it).
 
-Rerun "Deploy Assistant Team" (or the deployer) to converge the installation.
-The job uses the existing Base credential "AutoDeploy - Hypervisor SSH" (the
-automation account on AutoDeploy VMs); a separate use case repository cannot
-read AutoDeploy's shared Vault values, so no copy of that key exists here.
+Steps:
 
-**Removal**: the application lives only inside the VM. AutoDeploy's shared
-"Retire VMs" job removes the VM as one unit; no separate uninstaller is
-needed. Removing the AAP objects of a use case is deferred in the AutoDeploy
-deployer (no implemented removal path yet).
+1. **AAP objects**: "Deploy defined UseCases to AAP" with use case
+   `assistant_team` and the target AAP. The deployer applies the private
+   `aap-content/` stage (project, credential type and credential
+   "Assistant Team inputs", job templates, label). It creates objects only;
+   it starts no installation.
+2. **Install**: launch **"Deploy Assistant Team"** with the survey answer
+   `tra_vm_name` (exact AutoDeploy inventory name, for example
+   `tra-dev-v57`). `playbooks/deploy.yml`:
+   1. requires a name `tra-<flavour>-vNN` that exists in the inventory "AutoDeploy" and
+      carries the marker;
+   2. plans the size: the TRA's own size from its inventory entry (`vm`:
+      `vcpus`, `memory_mib`, `disk_size`) plus `assistant_team_vm_size` in
+      `roles/assistant_team/vars/main.yml` (4 vCPUs, 12800 MiB, 40G). A dev or
+      aiops TRA (2, 8192, 20G) becomes 6 vCPUs, 20992 MiB, 60G. The first run
+      stores this target in `/etc/assistant-team-vm-size.json` on the VM;
+      later runs reuse it, because the inventory entry then holds the grown
+      size;
+   3. when the inventory entry differs from the target: stops CCNG cleanly
+      (system unit `command-center-ng.service`, `User=ccng`), launches
+      "Resize VM (cold)" through the AAP API (`ansible.controller.job_launch`)
+      and waits for its success (shutdown, grow, start, root file system
+      grown, size recorded in AutoDeploy Git), waits for SSH and starts CCNG
+      again (`state: started`; the boot already starts an enabled CCNG). When
+      the size already matches, CCNG is not touched;
+   4. installs or converges the assistant team, restores the saved logins
+      (best effort), installs the MCP server and registers it for CCNG's
+      Codex and Claude;
+   5. runs the functional test. The job log ends with the login report per
+      profile, then the test result.
+
+Rerun "Deploy Assistant Team" with the same TRA to converge the installation;
+it does not resize again. The job uses the Base credentials
+"AutoDeploy - Hypervisor SSH" (automation account on AutoDeploy VMs) and
+"AutoDeploy - AAP API" (launches the resize job); a separate use case
+repository cannot read AutoDeploy's shared Vault values, so no copy of these
+keys exists here.
+
+**Former team VM path (superseded)**: before 2.12.0 the use case deployment
+applied `usecase-infra/` and started "Deploy External Prerequirements:
+assistant_team" for the separate VM `assistant-team`. The workflow is
+removed from the CaC. The inventory "Assistant Team", its host and group
+remain in the private CaC, and the VM still exists, until a separate
+retirement decision; no job template uses them. An AAP that already has the
+workflow keeps it until it is deleted there (the deployer does not remove
+objects).
+
+**Removal**: the application lives only inside the TRA VM. "Retire TRA"
+(use case `tra`) removes the VM as one unit. Not implemented: removing only
+the team from a TRA that stays, or shrinking the VM again. Removing the AAP
+objects of a use case is deferred in the AutoDeploy deployer (no implemented
+removal path yet).
 
 ## Demo flow
 
@@ -367,9 +430,11 @@ As the runtime account on the VM (`sudo -iu ac-agents`; `team` is
 `playbooks/functional-test.yml`, last play of every "Deploy Assistant Team"
 run and job template "Assistant Team - Functional Test".
 
-- Prerequisites: the deployed VM; inventory group `assistant_team` with host
-  variable `assistant_team_user`; the machine credential.
-- Command (by hand): `ansible-playbook -i <inventory> playbooks/functional-test.yml`.
+- Prerequisites: the deployed TRA VM; `tra_vm_name` (survey) and
+  `assistant_team_user` (job template variable); the machine credential.
+  "Assistant Team - Functional Test" uses the inventory "AutoDeploy" like
+  "Deploy Assistant Team".
+- Command (by hand): `ansible-playbook -i <inventory> -e tra_vm_name=<TRA> -e assistant_team_user=<account> playbooks/functional-test.yml`.
 - Expected: `team --help` lists the project commands; `team setup --list`
   shows all eight profiles installed; `validate_projects.py` checks that a
   broken config names its file and that a version 1 config is read with
@@ -390,17 +455,20 @@ run and job template "Assistant Team - Functional Test".
 
 ## Configuration (private repository)
 
-`assistant-team-secrets`, stage `usecase-infra/` (CoP filetree applied by the
-deployer):
+`assistant-team-secrets`, stage `aap-content/` (CoP filetree applied by the
+deployer; objects only):
 
-- host `assistant-team` in inventory "Assistant Team": `ansible_host`,
-  `assistant_team_user`, `assistant_team_vertex_settings` (region and models),
-  `assistant_team_gcloud`. `assistant_team_roles` is no longer used (2.3.0)
-  and can be removed;
+- job templates "Deploy Assistant Team" and "Assistant Team - Functional
+  Test": inventory "AutoDeploy", survey `tra_vm_name`, extra variables
+  `assistant_team_user`, `assistant_team_vertex_settings` (region and models)
+  and `assistant_team_gcloud` (before 2.12.0 these were group variables of
+  the inventory "Assistant Team");
 - credential "Assistant Team inputs" (custom type, extra variables):
-  `assistant_team_vertex_project` and `assistant_team_saved_logins`, filled
-  from `env_variables.yml` (inline vault, vault ID cac:
-  `vaulted_assistant_team_vertex_project`, `vaulted_assistant_team_logins`).
+  `assistant_team_vertex_project`, `assistant_team_saved_logins` and the MCP
+  inputs, filled from `env_variables.yml` (inline vault, vault ID cac).
+- The CCNG account and paths on the TRA are role defaults
+  (`assistant_team_ccng_*`, matching the TRA use case: `ccng`,
+  `~/ccng-wd/codex`, `~/ccng-wd/claude`).
 
 Code constants (CLI versions, image revision, base image, download
 checksums, profile layout) are in `playbooks/roles/assistant_team/vars/main.yml`:
@@ -409,7 +477,7 @@ checksums, profile layout) are in `playbooks/roles/assistant_team/vars/main.yml`
 revisions together with every change of a Containerfile or the base image.
 
 AAP label: `assistant_team` (user decision 2026-12-13) on the owned job
-templates, workflow and inventory.
+templates and the kept inventory "Assistant Team".
 
 ## Saved logins
 
@@ -439,6 +507,13 @@ A saved login is not proof of model access (tokens expire).
 - No module copies files out of an image: `shell` with `podman run … tar | tar`
   (keeps ownership and SELinux labels of the home).
 - No module enables lingering: `loginctl` (with `creates`).
+- No module refreshes the RHEL trust store: `update-ca-trust extract`
+  (handler, only after the MCP trust anchor changes).
+- No module manages Claude's user-scope MCP list: `claude mcp remove` /
+  `claude mcp add-json`, only when the entry is missing or different.
+- The cold resize runs in AutoDeploy's job "Resize VM (cold)", launched with
+  the certified `ansible.controller.job_launch`; this project does not touch
+  the hypervisor.
 - Images are built with `redhat.rhel_system_roles.podman_image`, the module
   of the certified collection's podman role.
 - The local workstation has no `redhat.rhel_system_roles`; local syntax checks
