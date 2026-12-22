@@ -58,6 +58,11 @@ and the existing token; an on-host check script with the official MCP client
 (agent choice: `ansible.mcp` cannot run there); CCNG side: certificate trust
 and MCP entry. Retiring the team VM is excluded and needs its own approval.
 Live jobs get a go/no-go from the user before they run.
+Follow-up (user decision 2026-12-22): an existing TRA VM is taken as it is;
+the TRA deployment must not compare its saved profile size with the VM entry
+(after a cold resize they differ). The TRA use case moved from AutoDeploy
+(2.0.0, `1863aef`, another session) to `kvegh/ai-dev-environment`; the
+decision must be applied there.
 
 Expected effects (not yet implemented): no separate VM (frees 12.8 GiB on
 `ahvb`); MCP on localhost removes the certificate, the credential fields and
