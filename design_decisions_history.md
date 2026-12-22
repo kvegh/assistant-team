@@ -63,6 +63,13 @@ the TRA deployment must not compare its saved profile size with the VM entry
 (after a cold resize they differ). The TRA use case moved from AutoDeploy
 (2.0.0, `1863aef`, another session) to `kvegh/ai-dev-environment`; the
 decision must be applied there.
+CCNG client side (user decision 2026-12-22): the assistant-team deployment
+writes the MCP entry for the CCNG workers and the certificate trust on the
+TRA host (one token source). Finding: the TRA deployment (Setup, now moving to
+`ai-dev-environment`) regenerates the Codex `config.toml`, the project
+`.mcp.json` and the Claude settings and checks their previous hashes, so a
+second writer must use a way that does not conflict. Implementation waits for
+the finished TRA move.
 
 Expected effects (not yet implemented): no separate VM (frees 12.8 GiB on
 `ahvb`); MCP on localhost removes the certificate, the credential fields and
