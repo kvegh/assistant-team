@@ -1,0 +1,16 @@
+[Unit]
+Description=Assistant team MCP server for CCNG (HTTPS, bearer token)
+[Service]
+Environment={{ ('ASSISTANT_TEAM_ROOT=' + assistant_team_root) | replace('%', '%%') | to_json }}
+Environment=ASSISTANT_MCP_HOST=0.0.0.0
+Environment=ASSISTANT_MCP_PORT={{ assistant_team_mcp_port }}
+Environment={{ ('ASSISTANT_MCP_CERT=' + assistant_team_mcp_root + '/private/server.crt') | replace('%', '%%') | to_json }}
+Environment={{ ('ASSISTANT_MCP_KEY=' + assistant_team_mcp_root + '/private/server.key') | replace('%', '%%') | to_json }}
+Environment={{ ('ASSISTANT_MCP_TOKEN_FILE=' + assistant_team_mcp_root + '/private/token') | replace('%', '%%') | to_json }}
+Environment={{ ('PATH=' + assistant_team_connector + '/routing:/usr/bin:/bin') | replace('%', '%%') | to_json }}
+UMask=0077
+ExecStart={{ (assistant_team_mcp_root + '/venv/bin/python') | replace('%', '%%') | to_json }} {{ (assistant_team_mcp_root + '/team-mcp-server.py') | replace('%', '%%') | to_json }}
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=default.target

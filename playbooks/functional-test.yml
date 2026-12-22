@@ -18,6 +18,8 @@
 #      crashes such as an OOM kill). Vendors without credentials are skipped
 #      with a message. About 3 minutes; set
 #      assistant_team_test_native_idle=false to skip it.
+#   5. MCP server (last play, from the automation node over the network):
+#      TLS, token, tool list, read tool, send refusal; skipped without token.
 # Fails on the first step that does not hold.
 #
 # Host variable: assistant_team_user (runtime account), from the AAP
@@ -80,3 +82,107 @@
           ansible.builtin.debug:
             var: test_native_idle.stdout_lines
           when: test_native_idle is not skipped
+
+# MCP server checks over the network, from the automation node like a CCNG
+# client: TLS with the self-signed certificate as the only trust anchor
+# (hostname = the VM address in the certificate), bearer token, tool list and
+# read tools. send_message is checked only for its refusal on a project that
+# is not running; a real send needs a running team (README "MCP server for
+# CCNG", tested scope). Skipped when the job has no MCP token (credential
+# "Assistant Team inputs" not attached).
+- name: Functional test of the MCP server
+  hosts: assistant_team
+  gather_facts: false
+  vars:
+    mcp_url: "https://{{ ansible_host }}:{{ assistant_team_mcp_port | default(8443) }}/mcp"
+    mcp_headers:
+      Accept: application/json, text/event-stream
+      Authorization: "Bearer {{ assistant_team_mcp_token | default('') }}"
+  tasks:
+    - name: Run the MCP checks from the automation node
+      when: assistant_team_mcp_token | default('') | length > 0
+      delegate_to: localhost
+      block:
+        - name: Create a file for the server certificate
+          ansible.builtin.tempfile:
+            suffix: .crt
+          register: mcp_ca
+
+        - name: Write the server certificate as the trust anchor
+          ansible.builtin.copy:
+            content: "{{ assistant_team_mcp_certificate | trim }}\n"
+            dest: "{{ mcp_ca.path }}"
+            mode: "0600"
+
+        - name: A request without the token is refused
+          ansible.builtin.uri:
+            url: "{{ mcp_url }}"
+            method: POST
+            ca_path: "{{ mcp_ca.path }}"
+            body_format: json
+            body: {jsonrpc: "2.0", id: 1, method: tools/list}
+            status_code: 401
+
+        - name: List the tools
+          ansible.builtin.uri:
+            url: "{{ mcp_url }}"
+            method: POST
+            ca_path: "{{ mcp_ca.path }}"
+            headers: "{{ mcp_headers }}"
+            body_format: json
+            body: {jsonrpc: "2.0", id: 2, method: tools/list}
+          register: mcp_tools
+          no_log: "{{ assistant_team_no_log | default(false) }}"
+
+        - name: All five tools are offered
+          ansible.builtin.assert:
+            that: >-
+              mcp_tools.json.result.tools | map(attribute='name') | sort
+              == ['list_projects', 'messages', 'send_message', 'status', 'summary']
+            fail_msg: "{{ mcp_tools.json }}"
+
+        - name: Call the read tool list_projects
+          ansible.builtin.uri:
+            url: "{{ mcp_url }}"
+            method: POST
+            ca_path: "{{ mcp_ca.path }}"
+            headers: "{{ mcp_headers }}"
+            body_format: json
+            body: {jsonrpc: "2.0", id: 3, method: tools/call, params: {name: list_projects, arguments: {}}}
+          register: mcp_projects
+          no_log: "{{ assistant_team_no_log | default(false) }}"
+
+        - name: list_projects answers like team list-projects
+          ansible.builtin.assert:
+            that:
+              - not (mcp_projects.json.result.isError | default(false))
+              - mcp_projects.json.result.content[0].text is search('NAME +STATUS|No initialized projects')
+            fail_msg: "{{ mcp_projects.json }}"
+
+        - name: Call send_message for a project that does not exist
+          ansible.builtin.uri:
+            url: "{{ mcp_url }}"
+            method: POST
+            ca_path: "{{ mcp_ca.path }}"
+            headers: "{{ mcp_headers }}"
+            body_format: json
+            body:
+              jsonrpc: "2.0"
+              id: 4
+              method: tools/call
+              params: {name: send_message, arguments: {project: mcp-test-absent, role: lead, text: test}}
+          register: mcp_send
+          no_log: "{{ assistant_team_no_log | default(false) }}"
+
+        - name: send_message refuses with a clear message
+          ansible.builtin.assert:
+            that:
+              - mcp_send.json.result.isError
+              - mcp_send.json.result.content[0].text is search('No initialized project named mcp-test-absent')
+            fail_msg: "{{ mcp_send.json }}"
+      always:
+        - name: Remove the certificate file
+          ansible.builtin.file:
+            path: "{{ mcp_ca.path }}"
+            state: absent
+          when: mcp_ca.path is defined

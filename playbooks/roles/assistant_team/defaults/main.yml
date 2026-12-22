@@ -29,3 +29,12 @@ assistant_team_logins: []
 # Google Cloud CLI in claude-work and gemini-work: the Vertex login (Google
 # application default credentials) needs it.
 assistant_team_gcloud: true
+
+# MCP server for CCNG (README "MCP server for CCNG"). Installed only when the
+# token is set. Secret inputs (credential "Assistant Team inputs"): the bearer
+# token (at least 32 characters) and the self-signed server certificate and
+# its private key (PEM). Empty token: no MCP server.
+assistant_team_mcp_token: ""
+assistant_team_mcp_certificate: ""
+assistant_team_mcp_key: ""
+assistant_team_mcp_port: 8443

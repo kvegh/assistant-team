@@ -23,3 +23,7 @@
 
 - name: Restore the saved logins
   ansible.builtin.import_tasks: logins.yml
+
+- name: Install the MCP server for CCNG
+  ansible.builtin.include_tasks: mcp.yml
+  when: assistant_team_mcp_token | length > 0

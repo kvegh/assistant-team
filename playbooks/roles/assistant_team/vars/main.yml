@@ -8,6 +8,7 @@
 assistant_team_root: "{{ assistant_team_home }}/ac-agents"
 assistant_team_connector: "{{ assistant_team_root }}/agent-connector"
 assistant_team_models: "{{ assistant_team_root }}/model-environments"
+assistant_team_mcp_root: "{{ assistant_team_root }}/mcp"
 
 # Environment of the tasks that run as the runtime account and talk to its
 # user manager (podman, systemctl --user).

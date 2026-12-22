@@ -1,5 +1,31 @@
 # Design decisions history
 
+## 2.7.0: MCP server for CCNG implemented in source — 2026-12-22 CET
+
+User direction (2026-12-22, in chat): start the implementation. Source 2.7.0
+adds `app/mcp/team-mcp-server.py` and its installation (`tasks/mcp.yml`, a
+systemd user unit, Python 3.12 from AppStream, MCP SDK `mcp==2.4.0` from PyPI
+in its own environment) and a network check in the functional test. Not
+deployed: the token and the certificate do not exist yet; how to create and
+store them without a Vault password on the workstation is an open question.
+
+Findings: the upstream broker accepts `tell` from any sender name and wakes an
+idle recipient for urgent messages, so `send_message` needs no broker change.
+The role gateway lets roles send only to other roles, so roles cannot answer
+`ccng` directly. The VM has no firewalld (Ad hoc job 221 — read-only check,
+2026-12-22), so no port is opened. The SDK 2.x shows the text only of
+`ToolError` exceptions to clients.
+
+Agent choices (not user decisions; the user can change them):
+- sender name `ccng`; `send_message` goes to one visible role and wakes it;
+- port 8443; listen on all addresses; stateless streamable HTTP with JSON
+  responses (one POST per tool call);
+- a small bearer-token check in front of the app instead of the SDK's OAuth
+  token verifier (no authorization server in this demo);
+- only the direct dependency is pinned until a lock file can be written from
+  the first installation (no pip or Python 3.11+ on the workstation);
+- the server is installed only when the token is set.
+
 ## MCP server certificate: self-signed — 2026-12-22 CET
 
 User decision (2026-12-22, in chat): the MCP server uses a self-signed server

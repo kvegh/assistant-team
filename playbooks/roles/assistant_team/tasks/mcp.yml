@@ -1,0 +1,92 @@
+# MCP server for CCNG (app/mcp/team-mcp-server.py): reads the team discussion
+# and sends messages, over HTTPS with a bearer token. It runs as the runtime
+# account (systemd user unit) in its own Python environment with the official
+# MCP Python SDK. Installed only when the token is set; see README "MCP server
+# for CCNG".
+# Reason for custom code: no module serves the team discussion over MCP.
+# Justification: [MCP server](../../../../README.md#mcp-server-for-ccng).
+
+# The MCP SDK needs Python 3.11 or later; RHEL 9's platform Python is 3.9.
+# python3.12 comes from the Red Hat AppStream repository.
+- name: Install Python 3.12 for the MCP server
+  ansible.builtin.dnf:
+    name: [python3.12, python3.12-pip]
+    state: present
+
+- name: Create the MCP server directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0700"
+  loop:
+    - "{{ assistant_team_mcp_root }}"
+    - "{{ assistant_team_mcp_root }}/private"
+
+- name: Install the MCP server and its requirements
+  ansible.builtin.copy:
+    src: "{{ assistant_team_app }}/mcp/{{ item }}"
+    dest: "{{ assistant_team_mcp_root }}/{{ item }}"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+  loop:
+    - team-mcp-server.py
+    - requirements.txt
+  notify: Restart the MCP server
+
+# The SDK is not in the Red Hat repositories (user decision 2026-12-22:
+# PyPI with pinned versions in its own environment).
+- name: Install the MCP SDK into its own environment
+  become: true
+  become_user: "{{ assistant_team_user }}"
+  ansible.builtin.pip:
+    requirements: "{{ assistant_team_mcp_root }}/requirements.txt"
+    virtualenv: "{{ assistant_team_mcp_root }}/venv"
+    virtualenv_command: python3.12 -m venv
+  notify: Restart the MCP server
+
+- name: Write the MCP token, certificate and key
+  ansible.builtin.copy:
+    content: "{{ item.content }}\n"
+    dest: "{{ assistant_team_mcp_root }}/private/{{ item.file }}"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+  loop:
+    - {file: token, content: "{{ assistant_team_mcp_token }}"}
+    - {file: server.crt, content: "{{ assistant_team_mcp_certificate | trim }}"}
+    - {file: server.key, content: "{{ assistant_team_mcp_key | trim }}"}
+  loop_control:
+    label: "{{ item.file }}"
+  no_log: "{{ assistant_team_no_log | default(false) }}"
+  notify: Restart the MCP server
+
+- name: Install the MCP server unit
+  ansible.builtin.template:
+    src: assistant-team-mcp.service.j2
+    dest: "{{ assistant_team_home }}/.config/systemd/user/assistant-team-mcp.service"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+  notify:
+    - Reload the runtime account's units
+    - Restart the MCP server
+
+# Unit file changes must be loaded before the unit is enabled and started.
+- name: Load changed units now
+  ansible.builtin.meta: flush_handlers
+
+# The VM has no host firewall (firewalld is not installed, checked 2026-12-22),
+# so no port has to be opened.
+- name: Enable and start the MCP server
+  become: true
+  become_user: "{{ assistant_team_user }}"
+  environment: "{{ assistant_team_user_env }}"
+  ansible.builtin.systemd_service:
+    name: assistant-team-mcp.service
+    scope: user
+    enabled: true
+    state: started
+

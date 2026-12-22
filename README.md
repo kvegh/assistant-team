@@ -13,9 +13,15 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.6.0 (2026-12-22 CET)
+## Current state — 2.7.0 source (2026-12-22 CET)
 
-**Deployed and verified on v49** (Job 214 — Deploy Assistant Team, 2026-12-21
+**Source 2.7.0** adds the [MCP server for CCNG](#mcp-server-for-ccng)
+(read the team discussion, send messages). Python compile and Ansible syntax
+check passed locally; the server has **not run yet** (no Python 3.11+ on the
+workstation). **Not deployed**: the token and the certificate do not exist yet
+(open input, see "Open decisions and next steps").
+
+**Deployed and verified on v49: 2.6.0** (Job 214 — Deploy Assistant Team, 2026-12-21
 22:15–22:25 CET, `failed=0`): lifecycle test and real-CLI idle test passed for
 Claude, Gemini, Codex and Mistral. Team `devteam1` (8 custom roles) runs on the
 VM. Model access is verified only through the user's own team runs.
@@ -27,12 +33,13 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
   workers, Codex reviewer conversation ignored when a team stops.
 - 2.5.x: `team watch` shows a colored header and closing line per message.
 - 2.6.0: the header and closing line show the send time (Austrian time).
+- 2.7.0 (source): MCP server for CCNG.
 
 ### Open decisions and next steps (2026-12-22)
 
 | Topic | State | Next step |
 |---|---|---|
-| MCP server on the VM for CCNG (read tools, send messages, later an `ask` tool to an information role) | **decided 2026-12-22**: official MCP Python SDK (Red Hat repositories first; they do not ship it, so pip from PyPI with pinned versions); read **and** write; **HTTPS only** with a self-signed server certificate that the client nodes trust as an anchor (decided 2026-12-22); token login; direct connection on the internal network; no CCNG rule exception needed | **on hold until the handover**, then implement as 2.7.0 |
+| MCP server on the VM for CCNG | **implemented in source 2.7.0** (decisions 2026-12-22: official MCP Python SDK from PyPI, read and write, HTTPS with a self-signed certificate, token, direct internal network) | user: create the token and the certificate (how: open question); then private CaC, deployment, CCNG client registration |
 | Development tools for workers (`ansible-core`, `ansible-lint`, `yamllint`) | one shared read-only tool directory agreed in principle; workers install extras in their own home or the project workspace | user: tool list and approval of the installation |
 | Git work in the shared workspace | proposal: one `git worktree` per worker, so a branch change does not affect the others | user decision |
 | Vault password files and the secrets repository in the project workspace | not provided; workers report this as a blocker | user decision (all visible workers would see the passwords) |
@@ -182,6 +189,60 @@ pauses work without paid API fallback. A saved login does not prove model
 entitlement. Two roles that use the same rotating account login (Codex) can
 invalidate each other's copy (see the design document).
 
+## MCP server for CCNG
+
+An MCP server on the VM lets CCNG workers read the team discussion and send
+messages (user decisions 2026-12-22). Code: `app/mcp/team-mcp-server.py`;
+installation: `playbooks/roles/assistant_team/tasks/mcp.yml`.
+
+- **Transport**: MCP streamable HTTP at `https://<VM address>:8443/mcp`,
+  stateless, JSON responses. Direct connection on the internal network, not
+  through AAP.
+- **TLS**: a self-signed server certificate with the VM address as IP
+  subject alternative name. Clients trust this certificate file directly.
+- **Login**: every request needs `Authorization: Bearer <token>`; without it
+  the server answers HTTP 401. One shared token (at least 32 characters).
+- **Tools**:
+  - `list_projects`: output of `team list-projects`;
+  - `status(project)`: output of `team status`;
+  - `messages(project, limit=50, after_id=0)`: discussion messages from the
+    project database, read-only (`after_id` reads only newer ones);
+  - `summary(project)`: `operator-reports/SUMMARY.md` of the summarizer;
+  - `send_message(project, role, text)`: a broker message from sender `ccng`
+    to one visible role of a running project, which wakes the role. Roles
+    cannot send a direct reply to `ccng` (the gateway allows messages only
+    between roles); CCNG reads the answers with `messages`.
+  - Later (not implemented): an `ask` tool to an information role.
+- **Runtime**: systemd user unit `assistant-team-mcp.service` of the runtime
+  account; Python 3.12 (AppStream) with its own environment in
+  `~/ac-agents/mcp/venv`. Token, certificate and key are in
+  `~/ac-agents/mcp/private/` (mode 0600).
+- **Inputs** (secret, credential "Assistant Team inputs"):
+  `assistant_team_mcp_token`, `assistant_team_mcp_certificate`,
+  `assistant_team_mcp_key` (PEM). Without a token the server is not installed.
+- **Dependencies**: `app/mcp/requirements.txt` pins the direct dependency
+  `mcp==2.4.0`; pip resolves the transitive packages within the SDK's ranges.
+  Agent choice: the workstation has no pip and no Python 3.11+, so a full lock
+  file is written after the first installation from the installed versions.
+- **Summary scope**: the summarizer and observer read only messages between
+  roles, so `summary` does not include messages from `ccng`; `messages` does.
+- **Removal**: the server lives only on the VM; "Retire VMs" removes it.
+  Open gap: setting the token empty later does not stop or remove an
+  installed server.
+
+**Why custom code**: no Ansible module or existing tool serves the team
+discussion over MCP. The server is a thin layer over the existing `team`
+command, the project database (read-only) and the broker socket. The SDK's
+own bearer authentication expects an OAuth authorization server; a small
+token check in front of the app is used instead.
+
+**Tested scope** (`playbooks/functional-test.yml`, last play, from the
+automation node over the network): TLS with the certificate as the only trust
+anchor, HTTP 401 without the token, the five tools in `tools/list`,
+`list_projects` works, `send_message` refuses an unknown project with a clear
+message. **Not covered automatically**: a real `send_message` to a running
+team, and `messages`/`status`/`summary` on a real project.
+
 ## Repository layout
 
 | Path | Content |
@@ -189,7 +250,7 @@ invalidate each other's copy (see the design document).
 | `playbooks/deploy.yml` | install on the existing VM, then the functional test |
 | `playbooks/functional-test.yml` | functional test of the deployed software |
 | `playbooks/roles/assistant_team/` | installation role: host, images, broker and application, profiles, saved logins |
-| `app/` | application code (Python), starter prompts, SELinux module |
+| `app/` | application code (Python), starter prompts, SELinux module, MCP server (`app/mcp/`) |
 | `collections/requirements.yml` | collections of the playbooks |
 
 ## Deploy

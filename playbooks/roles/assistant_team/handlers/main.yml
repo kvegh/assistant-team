@@ -6,3 +6,12 @@
   ansible.builtin.systemd_service:
     scope: user
     daemon_reload: true
+
+- name: Restart the MCP server
+  become: true
+  become_user: "{{ assistant_team_user }}"
+  environment: "{{ assistant_team_user_env }}"
+  ansible.builtin.systemd_service:
+    name: assistant-team-mcp.service
+    scope: user
+    state: restarted

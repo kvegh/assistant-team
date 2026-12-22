@@ -1,0 +1,4 @@
+# Direct dependency of app/mcp/team-mcp-server.py (official MCP Python SDK,
+# PyPI; not in the RHEL repositories). Transitive versions: see README
+# "MCP server for CCNG".
+mcp==2.4.0
