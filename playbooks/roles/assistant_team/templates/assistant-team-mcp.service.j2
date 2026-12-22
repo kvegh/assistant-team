@@ -2,7 +2,7 @@
 Description=Assistant team MCP server for CCNG (HTTPS, bearer token)
 [Service]
 Environment={{ ('ASSISTANT_TEAM_ROOT=' + assistant_team_root) | replace('%', '%%') | to_json }}
-Environment=ASSISTANT_MCP_HOST=127.0.0.1
+Environment=ASSISTANT_MCP_HOST=0.0.0.0
 Environment=ASSISTANT_MCP_PORT={{ assistant_team_mcp_port }}
 Environment={{ ('ASSISTANT_MCP_CERT=' + assistant_team_mcp_root + '/private/server.crt') | replace('%', '%%') | to_json }}
 Environment={{ ('ASSISTANT_MCP_KEY=' + assistant_team_mcp_root + '/private/server.key') | replace('%', '%%') | to_json }}

@@ -3,10 +3,11 @@
 A team of native AI coding CLIs (Claude Code, Codex, Gemini CLI, Mistral Vibe,
 Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 
-- **2.8.0** (source, not deployed): MCP server for CCNG on 127.0.0.1:8443
-  (HTTPS, self-signed certificate, bearer token): read the discussion,
-  status and summary, send messages to a role; checked on the host. Moving
-  onto a new TRA VM with a cold resize (decided, in progress).
+- **2.9.0** (source, not deployed): MCP server for CCNG on port 8443 (HTTPS,
+  self-signed certificate, bearer token) on localhost and the internal
+  network: read the discussion, status and summary, send messages to a
+  role; smoke test with `ansible.mcp`. Moving onto a new TRA VM with a cold
+  resize (decided, in progress).
 - **2.6.0** (deployed and verified on v49, 2026-12-21, Job 214): `team watch`
   shows a colored header and closing line with send time (Austrian time) and
   `sender -> receiver` for each message (2.5.x/2.6.0).

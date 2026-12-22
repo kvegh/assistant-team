@@ -33,7 +33,6 @@
     mode: "0600"
   loop:
     - team-mcp-server.py
-    - check-mcp.py
     - requirements.txt
   notify: Restart the MCP server
 
@@ -79,7 +78,9 @@
 - name: Load changed units now
   ansible.builtin.meta: flush_handlers
 
-# The server listens on 127.0.0.1 only; no firewall port is opened.
+# The server listens on all addresses (localhost for CCNG on the TRA, the
+# internal network for the ansible.mcp smoke test). AutoDeploy VMs have no
+# host firewall, so no port is opened.
 - name: Enable and start the MCP server
   become: true
   become_user: "{{ assistant_team_user }}"

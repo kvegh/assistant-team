@@ -18,8 +18,8 @@
 #      crashes such as an OOM kill). Vendors without credentials are skipped
 #      with a message. About 3 minutes; set
 #      assistant_team_test_native_idle=false to skip it.
-#   5. check-mcp.py on the host: the MCP server over HTTPS on 127.0.0.1 with
-#      token and certificate, 401 without token, tool list, status and last 5
+#   5. MCP smoke test (last plays, ansible.mcp from the automation node over
+#      the internal network): TLS, token, tool list, status and last 5
 #      messages of each running project, send refusal; skipped without token.
 # Fails on the first step that does not hold.
 #
@@ -84,20 +84,114 @@
             var: test_native_idle.stdout_lines
           when: test_native_idle is not skipped
 
-        # On the host itself, like a CCNG worker (the server listens on
-        # 127.0.0.1 only): app/mcp/check-mcp.py with the official MCP client.
-        - name: The MCP server answers over HTTPS with the token (read-only)
-          ansible.builtin.command:
-            argv: ["{{ root }}/mcp/venv/bin/python", "{{ root }}/mcp/check-mcp.py"]
-          environment:
-            ASSISTANT_MCP_PORT: "{{ assistant_team_mcp_port | default(8443) }}"
-            ASSISTANT_MCP_CERT: "{{ root }}/mcp/private/server.crt"
-            ASSISTANT_MCP_TOKEN_FILE: "{{ root }}/mcp/private/token"
-          register: test_mcp
-          changed_when: false
-          when: assistant_team_mcp_token | default('') | length > 0
+# MCP smoke test with the ansible.mcp collection from the automation node
+# (user decisions 2026-12-22): the server listens on the internal network as
+# well as on localhost. TLS with the self-signed certificate as trust anchor
+# (SSL_CERT_FILE from the credential "Assistant Team inputs"), bearer token,
+# the five tools, and the read tools on the real running projects:
+# list_projects, then status and the last 5 messages of each running project
+# (like `team watch -5`).
+# send_message is checked only for its refusal on an unknown project; a real
+# send would write into a team's discussion. Skipped when the job has no MCP
+# token (credential not attached, for example in "Assistant Team - Functional Test").
+- name: Prepare the MCP client manifest
+  hosts: assistant_team
+  gather_facts: false
+  tasks:
+    - name: Write the manifest of ansible.mcp on the automation node
+      when: assistant_team_mcp_token | default('') | length > 0
+      delegate_to: localhost
+      block:
+        - name: Create a file for the manifest
+          ansible.builtin.tempfile:
+            suffix: .json
+          register: mcp_manifest
 
-        - name: Show the MCP check result
+        - name: Name the server and its URL
+          ansible.builtin.copy:
+            content: >-
+              {{ {'assistant-team': {'type': 'http',
+                  'url': 'https://' ~ ansible_host ~ ':' ~ (assistant_team_mcp_port | default(8443)) ~ '/mcp'}}
+                 | to_json }}
+            dest: "{{ mcp_manifest.path }}"
+            mode: "0600"
+
+- name: Functional test of the MCP server
+  hosts: assistant_team
+  gather_facts: false
+  connection: ansible.mcp.mcp
+  vars:
+    ansible_mcp_server_name: assistant-team
+    ansible_mcp_manifest_path: "{{ mcp_manifest.path | default('') }}"
+    ansible_mcp_bearer_token: "{{ assistant_team_mcp_token | default('') }}"
+  tasks:
+    - name: Run the MCP checks
+      when: assistant_team_mcp_token | default('') | length > 0
+      block:
+        - name: List the tools
+          ansible.mcp.tools_info:
+          register: mcp_tools
+
+        - name: All five tools are offered
+          ansible.builtin.assert:
+            that: >-
+              mcp_tools.tools | map(attribute='name') | sort
+              == ['list_projects', 'messages', 'send_message', 'status', 'summary']
+            fail_msg: "{{ mcp_tools.tools | map(attribute='name') | list }}"
+
+        - name: List the projects
+          ansible.mcp.run_tool:
+            name: list_projects
+          register: mcp_projects
+
+        # team list-projects prints "NAME  STATUS" and one line per project.
+        - name: Find the running projects
+          ansible.builtin.set_fact:
+            mcp_running_projects: >-
+              {{ mcp_projects.content[0].text.splitlines()
+                 | select('search', '^\S+ +running$')
+                 | map('split') | map('first') | list }}
+
+        - name: Show the running projects
           ansible.builtin.debug:
-            var: test_mcp.stdout_lines
-          when: test_mcp is not skipped
+            msg: "{{ mcp_running_projects if mcp_running_projects else 'No project is running; read checks skipped.' }}"
+
+        - name: Read the status of each running project
+          ansible.mcp.run_tool:
+            name: status
+            args: {project: "{{ item }}"}
+          loop: "{{ mcp_running_projects }}"
+          register: mcp_status
+
+        - name: Read the last 5 messages of each running project
+          ansible.mcp.run_tool:
+            name: messages
+            args: {project: "{{ item }}", limit: 5}
+          loop: "{{ mcp_running_projects }}"
+          register: mcp_messages
+
+        - name: Show status and messages
+          ansible.builtin.debug:
+            msg:
+              - "{{ item.0.content | map(attribute='text') | join('\n') }}"
+              - "{{ item.1.content | map(attribute='text') | list }}"
+          loop: "{{ mcp_status.results | zip(mcp_messages.results) | list }}"
+          loop_control:
+            label: "{{ item.0.item }}"
+
+        - name: send_message refuses an unknown project with a clear message
+          ansible.mcp.run_tool:
+            name: send_message
+            args: {project: mcp-test-absent, role: lead, text: test}
+          register: mcp_send
+          failed_when: >-
+            not (mcp_send.is_error | default(false))
+            or mcp_send.msg is not search('No initialized project named mcp-test-absent')
+      always:
+        - name: Remove the manifest
+          ansible.builtin.file:
+            path: "{{ mcp_manifest.path }}"
+            state: absent
+          delegate_to: localhost
+          connection: local
+          when: mcp_manifest.path is defined

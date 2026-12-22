@@ -1,5 +1,19 @@
 # Design decisions history
 
+## 2.9.0: MCP on the internal network too; ansible.mcp smoke test — 2026-12-22 CET
+
+User decisions (2026-12-22, in chat): the smoke test after the MCP deployment
+uses `ansible.mcp` from AAP (the hub entry stays), and the server listens on
+the internal network as well as on localhost, so AAP can reach it without a
+tunnel (alternatives: SSH tunnel, on-host script). Changes: the unit listens
+on all addresses; the `ansible.mcp` plays of 2.7.1 return to the functional
+test; `app/mcp/check-mcp.py` is removed; `ansible.mcp`/`ansible.utils` return
+to `collections/requirements.yml`. Private 0.9.0: new certificate (SAN
+`127.0.0.1`, `localhost` and the fixed addresses of the TRA flavours) and the
+`SSL_CERT_FILE` injector again. Agent choice: the certificate names the
+addresses of all TRA flavours, so any of them can host assistant-team.
+Not deployed.
+
 ## 2.8.0: MCP server on localhost, check on the host — 2026-12-22 CET
 
 Implements the approved plan for assistant-team part (4): the MCP server
