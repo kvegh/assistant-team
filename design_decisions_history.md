@@ -1,5 +1,28 @@
 # Design decisions history
 
+## Keep the containers; rebuild them on UBI with Red Hat development tools — 2026-12-22 CET
+
+User decisions (2026-12-22, in chat):
+- Workers get development tools from Red Hat RPMs (the user pointed out that
+  they exist): `ansible-core` and `ansible-dev-tools` (`ansible-lint`
+  26.10.1, `yamllint` 1.38.0) from `ansible-automation-platform-2.7-for-rhel-9-x86_64-rpms`
+  (Ad hoc job 228, read-only query on the VM).
+- The worker images move from Debian (`node:22-bookworm-slim`,
+  `python:3.12-slim-bookworm`, chosen "for present acceptance" on 2026-11-05)
+  to UBI, so that the RPMs install in them. This resumes the deferred UBI item
+  of `TODO.md`.
+- The images keep being built at deployment time on the target host; the tag
+  gets an image revision so that every image change rebuilds once.
+- The per-role containers stay. The user asked whether they are needed and
+  whether dropping them saves memory. Measured with `devteam1` running (Ad
+  hoc job 231): container overhead about 57 MiB for 8 roles (`conmon`,
+  `slirp4netns`); the CLIs use the memory (Codex about 300 MiB each after
+  start). The containers are the separation between roles in automatic
+  approval mode.
+Not implemented yet; open technical checks: `ripgrep` (not in RHEL), the
+login-profile CLI export from the images, subscription access in the rootless
+build.
+
 ## 2.10.0: YAML project config and a marked team leader — 2026-12-22 CET
 
 User decisions (2026-12-22, in chat), replacing the 2.3.0 rule "the first role
