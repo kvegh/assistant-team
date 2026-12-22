@@ -36,6 +36,15 @@ uses HTTPS on localhost with the token and a self-signed certificate (stdio
 through a sudo rule was proposed and not chosen).
 Functional test (user decision 2026-12-22): the MCP check runs on the TRA host
 itself, because `ansible.mcp` runs on the AAP side and cannot reach localhost.
+Plan approved by the user (2026-12-22, structured question): AutoDeploy marks
+new TRA VMs and adds a "Resize VM (cold)" job (free-memory check, clean
+shutdown, 6 vCPU / 20992 MiB / +40G, start, grow file system, size recorded in
+CaC); assistant-team targets a marked TRA VM with the cold resize first; MCP
+on 127.0.0.1:8443 with a new self-signed certificate (127.0.0.1, localhost)
+and the existing token; an on-host check script with the official MCP client
+(agent choice: `ansible.mcp` cannot run there); CCNG side: certificate trust
+and MCP entry. Retiring the team VM is excluded and needs its own approval.
+Live jobs get a go/no-go from the user before they run.
 
 Expected effects (not yet implemented): no separate VM (frees 12.8 GiB on
 `ahvb`); MCP on localhost removes the certificate, the credential fields and
