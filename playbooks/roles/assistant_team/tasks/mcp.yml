@@ -6,13 +6,6 @@
 # Reason for custom code: no module serves the team discussion over MCP.
 # Justification: [MCP server](../../../../README.md#mcp-server-for-ccng).
 
-# The MCP SDK needs Python 3.11 or later; RHEL 9's platform Python is 3.9.
-# python3.12 comes from the Red Hat AppStream repository.
-- name: Install Python 3.12 for the MCP server
-  ansible.builtin.dnf:
-    name: [python3.12, python3.12-pip]
-    state: present
-
 - name: Create the MCP server directories
   ansible.builtin.file:
     path: "{{ item }}"

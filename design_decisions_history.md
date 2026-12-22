@@ -1,5 +1,65 @@
 # Design decisions history
 
+## 2.11.0: UBI 9 images with Red Hat development tools; image revision — 2026-12-22 CET
+
+Implements the user decisions of 2026-12-22 (entries below): the four harness
+images are built on UBI 9 at deployment time on the target host
+(`redhat.rhel_system_roles.podman_image`, rootless store of the runtime
+account), with `ansible-core`, `ansible-lint` and `yamllint` from
+`ansible-automation-platform-2.7-for-rhel-9-x86_64-rpms` and `ripgrep` from
+EPEL 9; the per-role containers stay; the tag gets an image revision.
+
+Changes:
+- `Containerfile.node` / `Containerfile.vibe`: `dnf` instead of `apt`;
+  Node.js from the `nodejs:22` module stream, Vibe on `python3.12`
+  (AppStream); `git-core`, `tmux`, `python3`, `procps-ng`, the development
+  tools (`--enablerepo` for the disabled AAP repository), `epel-release` then
+  `ripgrep`; user `agent` UID/GID 1000, `HOME=/home/agent`, `/workspace` as
+  before.
+- Image tag `<CLI version>-<revision>`: `IMAGE_REVISION = 'r1'` and
+  `image_name()` in `app/routing/connector-team.py`, matching
+  `assistant_team_image_revision: r1` in the role's `vars/main.yml` (build,
+  version check, CLI export). Stopped role containers with another image
+  are recreated on the next start.
+- Login profiles: Codex and Gemini run with the host's `/usr/bin/node`
+  (`@nodejs:22/common`, host task); the `bin/node` export and hard link are
+  removed. Vibe is installed with `ansible.builtin.pip` into a Python 3.12
+  venv in the profile's `.install/`; the portable Python download and overlay
+  are removed. The connector writes Vibe's configuration with
+  `/usr/bin/python3.12` (was the profile's portable Python). `python3.12`
+  and `python3.12-pip` moved from `mcp.yml` to `host.yml`.
+- Base: `registry.access.redhat.com/ubi9/ubi:9.9@sha256:a4b526ded4838f37fb5a3dc14ff242e61444b765ca261caf7ce8a40061f476d5`
+  (multi-architecture manifest list; digest fetched anonymously from the
+  registry v2 API and checked against the downloaded list on 2026-12-22).
+
+Agent choices:
+- The standard `ubi9/ubi` image (full `dnf` with module streams), not
+  `ubi-minimal`; one base for all four images.
+- Vibe on the host in a pip venv instead of a copy out of the image: pip in
+  the image installs into `/usr/local/lib` and `/usr/local/lib64`, which the
+  host Python would only find with `PYTHONPATH` for both. Tradeoff: the host
+  copy is resolved by pip separately from the image (same pinned Vibe
+  version, transitive versions may differ).
+- In the Vibe image, pip installs Vibe as root into `/usr/local`; the
+  connector hooks keep running with `python3` (RHEL 9's 3.9, which they
+  support; Debian had 3.11/3.12).
+- `npm install -g --prefix /usr/local`: the global prefix of RHEL's npm was
+  not verified, so the export path is explicit.
+- `epel-release` from the Fedora `epel-release-latest-9` URL (not
+  version-pinned); `ripgrep` itself is checked with the EPEL signing key.
+- `--setopt=install_weak_deps=False --nodocs` (as `--no-install-recommends`
+  before); development tools in all four images; only `ansible-core`,
+  `ansible-lint` and `yamllint`, not the `ansible-dev-tools` bundle.
+- Old image tags are not removed automatically (documented manual
+  `podman image prune -a`); existing profile copies are kept (`creates`),
+  so an old installation needs its profiles' `.install/` removed for a clean
+  state (the TRA target is fresh).
+
+Verification: Python compile, YAML parse, Ansible syntax check (stub
+collection). Not verified: no image built (subscription access of the
+rootless build, `dnf` resolution, EPEL, npm prefix, CLI starts on UBI), no
+host Vibe venv, not deployed.
+
 ## Keep the containers; rebuild them on UBI with Red Hat development tools — 2026-12-22 CET
 
 User decisions (2026-12-22, in chat):

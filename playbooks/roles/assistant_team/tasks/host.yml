@@ -11,6 +11,16 @@
     name: [slirp4netns, python3, python3-pyyaml, acl, tar]
     state: present
 
+# The login profiles' host copies of the CLIs: the Node CLIs run with
+# /usr/bin/node of the same AppStream stream as the UBI 9 images (CCNG uses
+# the same profile), Vibe with Python 3.12 (AppStream) in its own venv. The
+# MCP server (mcp.yml) uses the same Python 3.12; its SDK needs 3.11 or later,
+# RHEL 9's platform Python is 3.9.
+- name: Install Node.js 22 and Python 3.12
+  ansible.builtin.dnf:
+    name: ["@nodejs:22/common", python3.12, python3.12-pip]
+    state: present
+
 # The deployment does not manage the password (user decision 2026-12-21): a new
 # account has no password until the operator sets one, and reruns keep it.
 - name: Create the runtime account

@@ -1,6 +1,8 @@
 ---
 # One image per harness in the runtime account's image store, named and
-# tagged as connector-team.py starts it. An existing image is kept.
+# tagged as connector-team.py starts it: <CLI version>-<image revision>. An
+# existing tag is kept; a new revision builds new images once. Older tags stay
+# in the store until removed by hand (podman image prune -a).
 
 - name: Copy the Containerfiles
   ansible.builtin.copy:
@@ -12,20 +14,21 @@
   loop: [Containerfile.node, Containerfile.vibe]
 
 # podman_image of the certified collection (the module its podman role uses);
-# builds only when the tag is missing.
+# builds only when the tag is missing. The UBI 9 build installs Red Hat
+# packages through the host's subscription (see the Containerfiles).
 - name: Build the harness images
   become: true
   become_user: "{{ assistant_team_user }}"
   environment: "{{ assistant_team_user_env }}"
   redhat.rhel_system_roles.podman_image:
     name: "localhost/assistant-connector-{{ item.flavour }}"
-    tag: "{{ assistant_team_versions[item.flavour] }}"
+    tag: "{{ assistant_team_versions[item.flavour] }}-{{ assistant_team_image_revision }}"
     state: build
     path: "{{ assistant_team_connector }}/build"
     build:
       file: "{{ assistant_team_connector }}/build/{{ item.containerfile }}"
       extra_args: >-
-        --build-arg BASE_IMAGE={{ item.base }}
+        --build-arg BASE_IMAGE={{ assistant_team_image_base }}
         --build-arg PACKAGE={{ item.package }}
         --build-arg PACKAGE_VERSION={{ assistant_team_versions[item.flavour] }}
   loop: "{{ assistant_team_images }}"
@@ -44,7 +47,7 @@
       - run
       - --rm
       - --network=none
-      - "localhost/assistant-connector-{{ item.flavour }}:{{ assistant_team_versions[item.flavour] }}"
+      - "localhost/assistant-connector-{{ item.flavour }}:{{ assistant_team_versions[item.flavour] }}-{{ assistant_team_image_revision }}"
       - "{{ item.command }}"
       - --version
   loop: "{{ assistant_team_images }}"

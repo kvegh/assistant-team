@@ -44,6 +44,11 @@ LEAD = next((role.name for role in TEAM if role.lead), None)
 VISIBLE = [role.name for role in TEAM if role.visible]
 READERS = [role.name for role in TEAM if role.report]
 VERSIONS = {'claude':'2.1.292', 'codex':'0.160.1', 'gemini':'0.63.0', 'mistral':'2.26.0'}
+# Image revision: the deployment tags each harness image <CLI version>-<revision>
+# and raises the revision with every Containerfile or base image change (UBI 9
+# since r1). Must equal assistant_team_image_revision in the role's vars/main.yml.
+IMAGE_REVISION = 'r1'
+def image_name(flavour):return 'localhost/assistant-connector-'+flavour+':'+VERSIONS[flavour]+'-'+IMAGE_REVISION
 # Memory limit per role container, in MiB (user decisions 2026-12-21): Codex
 # 0.160.1 was OOM-killed at 768m (~770 MB at start) and again at 1200m (~1.2 GB
 # while working, with plugins and sub-agents still on), so Codex gets 3 GiB; the
@@ -426,10 +431,11 @@ def initialize():
             previous=json.loads(settings_file.read_text()) if settings_file.exists() else {}
             previous.update(cfg);settings_file.write_text(json.dumps(previous))
         elif flavour=='mistral':
-            # Vibe's native TOML handling uses its existing portable Python 3.12;
-            # the host lifecycle CLI also supports RHEL's system Python 3.9.
+            # The Vibe configuration needs tomllib (Python 3.11+): the host's
+            # Python 3.12 (AppStream, installed by the deployment); the host
+            # lifecycle CLI itself also supports RHEL's system Python 3.9.
             account=spec.get('account_profile') or spec.get('auth_directory') or 'mistral-priv'
-            interpreter=paths(ACCOUNT_HOME).model(account)/'.install/bin/python3'
+            interpreter='/usr/bin/python3.12'
             payload={'server_arguments':args,'agent_token':t,'account_profile':account,'role':name}
             result=subprocess.run([str(interpreter),str(pathlib.Path(__file__).with_name('mistral-hook.py')),
                                    'configure','--home',str(role_home(name))],
@@ -601,12 +607,13 @@ def start_container(name):
                 if current not in ['bash','sh']:raise ValueError('Private reader has active work; refusing container replacement')
                 run(['podman','rm','--force',c],stdout=subprocess.DEVNULL);exists=False
     if exists:
-        # Containers created before a limit or environment change are recreated
+        # Containers created before a limit, environment or image change are recreated
         # when stopped (homes and workspaces are bind mounts; the rootfs is
         # read-only). A running container is kept until the project restarts.
         inspected=json.loads(subprocess.check_output(['podman','inspect',c],text=True))[0]
         current=(inspected['HostConfig'].get('Memory')==container_memory_mib(spec['flavour'])*1024**2
-                 and 'LANG=C.UTF-8' in (inspected['Config'].get('Env') or []))
+                 and 'LANG=C.UTF-8' in (inspected['Config'].get('Env') or [])
+                 and inspected.get('ImageName')==image_name(spec['flavour']))
         if not current and not inspected['State']['Running']:
             run(['podman','rm',c],stdout=subprocess.DEVNULL);exists=False
     if exists:
@@ -614,21 +621,22 @@ def start_container(name):
         wait_for_native_session(c,restore=True)
         return
     uid=os.getuid()
-    # LANG: tmux draws non-ASCII as "_" without a UTF-8 locale; C.UTF-8 is built into
-    # the Debian bookworm glibc of all harness images (python:3.12-slim sets it too).
-    cmd=['podman','run','-d','--name',c,'--userns=keep-id:uid=1000,gid=1000','--user','1000:1000','--read-only','--cap-drop=all','--security-opt=no-new-privileges','--memory='+str(container_memory_mib(spec['flavour']))+'m','--cpus=1','--pids-limit=256','--network=slirp4netns:allow_host_loopback=false','--tmpfs','/tmp:rw,nosuid,nodev,size=128m','--tmpfs','/run:rw,nosuid,nodev,size=16m','-e','HOME=/home/agent','-e','TERM=xterm-256color','-e','LANG=C.UTF-8','-w','/workspace','-v',str(role_home(name))+':/home/agent:Z','-v',str(role_workspace(name))+':/workspace:Z','-v',str(p/'ipc')+':/ipc:Z','-v',str(INSTALL_ROOT/'bin')+':/opt/connector/bin:ro,z','localhost/assistant-connector-'+spec['flavour']+':'+VERSIONS[spec['flavour']],'/bin/sh','-c','tmux new-session -d -s native -n agent && exec sleep infinity']
+    # LANG: tmux draws non-ASCII as "_" without a UTF-8 locale; the RHEL 9 glibc of
+    # the UBI 9 harness images provides C.UTF-8 (glibc-minimal-langpack).
+    image=image_name(spec['flavour'])
+    cmd=['podman','run','-d','--name',c,'--userns=keep-id:uid=1000,gid=1000','--user','1000:1000','--read-only','--cap-drop=all','--security-opt=no-new-privileges','--memory='+str(container_memory_mib(spec['flavour']))+'m','--cpus=1','--pids-limit=256','--network=slirp4netns:allow_host_loopback=false','--tmpfs','/tmp:rw,nosuid,nodev,size=128m','--tmpfs','/run:rw,nosuid,nodev,size=16m','-e','HOME=/home/agent','-e','TERM=xterm-256color','-e','LANG=C.UTF-8','-w','/workspace','-v',str(role_home(name))+':/home/agent:Z','-v',str(role_workspace(name))+':/workspace:Z','-v',str(p/'ipc')+':/ipc:Z','-v',str(INSTALL_ROOT/'bin')+':/opt/connector/bin:ro,z',image,'/bin/sh','-c','tmux new-session -d -s native -n agent && exec sleep infinity']
     if spec['flavour']=='codex':
         cmd[3:3]=['--security-opt=label=type:ac_agents_codex.process']
     agy=antigravity_executable(name)
     if agy is not None:
-        image=cmd.index('localhost/assistant-connector-'+spec['flavour']+':'+VERSIONS[spec['flavour']])
-        cmd[image:image]=['-v',str(agy)+':/opt/antigravity/agy:ro,z']
+        at=cmd.index(image)
+        cmd[at:at]=['-v',str(agy)+':/opt/antigravity/agy:ro,z']
     if PROJECT and name not in READERS:
-        image=cmd.index('localhost/assistant-connector-'+spec['flavour']+':'+VERSIONS[spec['flavour']])
-        cmd[image:image]=['-v',str(ROOT/'workspace')+':/workspace/shared:rw,z']
+        at=cmd.index(image)
+        cmd[at:at]=['-v',str(ROOT/'workspace')+':/workspace/shared:rw,z']
     if name in READERS:
-        image=cmd.index('localhost/assistant-connector-'+spec['flavour']+':'+VERSIONS[spec['flavour']])
-        cmd[image:image]=['-v',str(p/'context')+':/context:ro,Z']
+        at=cmd.index(image)
+        cmd[at:at]=['-v',str(p/'context')+':/context:ro,Z']
     run(cmd,stdout=subprocess.DEVNULL)
     wait_for_native_session(c)
 

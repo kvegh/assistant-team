@@ -12,12 +12,12 @@ if config.get('provider')=='antigravity':
     env['AGY_CLI_DISABLE_AUTO_UPDATE']='true'
     command=[str(prefix/config['entrypoint'])]
 elif f=='claude':command=[str(prefix/config['entrypoint'])]
-elif f in ['codex','gemini']:command=[str(prefix/'bin/node'),str(prefix/config['entrypoint'])]
+# The host's Node.js 22 (AppStream, as in the UBI 9 images) runs the Node CLIs.
+elif f in ['codex','gemini']:command=['/usr/bin/node',str(prefix/config['entrypoint'])]
 else:
+    # Vibe lives in a venv in .install/ on the host's Python 3.12.
     env['VIBE_TEST_DISABLE_KEYRING']='1'
-    env['PYTHONHOME']=str(prefix)
-    env['LD_LIBRARY_PATH']=str(prefix/'lib')+os.pathsep+env.get('LD_LIBRARY_PATH','')
-    command=[str(prefix/'bin/python3.12'),str(prefix/config['entrypoint'])]
+    command=[str(prefix/'bin/python3'),str(prefix/config['entrypoint'])]
 if f=='codex':command += ['-c','check_for_update_on_startup=false']
 args=sys.argv[1:]
 status_spec=importlib.util.spec_from_file_location('login_result',root/'.login-result.py')

@@ -3,6 +3,11 @@
 A team of native AI coding CLIs (Claude Code, Codex, Gemini CLI, Mistral Vibe,
 Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 
+- **2.11.0** (source, not deployed, images not built yet): the four worker
+  images are built on UBI 9 (digest-pinned) with Red Hat RPMs, including
+  `ansible-core`, `ansible-lint` and `yamllint`, plus `ripgrep` from EPEL 9;
+  image tag `<CLI version>-r1` (image revision). Login profiles use the
+  host's Node.js 22 and Python 3.12.
 - **2.10.0** (source, not deployed): project config in YAML; a role leads only
   when marked `teamleader: true`; role key `agent_profile` (old JSON configs
   still work).
@@ -38,7 +43,7 @@ Antigravity) on one RHEL VM, connected by the Agents Connector broker.
   "AutoDeploy - Hypervisor SSH".
 - **Status**: 2.6.0 runs on v49; team `devteam1` (8 custom roles) works.
   Model access is verified only through real team runs.
-- **Open decisions**: development tools, Git worktrees,
+- **Open decisions**: Git worktrees,
   Vault files in the workspace, shared logins. See the README
   section "Open decisions and next steps".
 - **Removal**: AutoDeploy's shared "Retire VMs" removes the VM as one unit.

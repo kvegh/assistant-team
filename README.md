@@ -14,16 +14,22 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.10.0 source (2026-12-22 CET)
+## Current state — 2.11.0 source (2026-12-22 CET)
 
-**Source 2.10.0** (application): the project config is YAML; a role leads
-only when marked `teamleader: true` (no implicit lead); the role key is
+**Source 2.11.0** (images): the four harness images are built on UBI 9 with
+Red Hat packages and contain the workers' development tools (`ansible-core`,
+`ansible-lint`, `yamllint`) and `ripgrep` (EPEL 9); image tags carry an image
+revision (`<CLI version>-r1`). The login profiles use the host's Node.js 22
+and Python 3.12 (RPMs); the portable Python download is gone. Python compile,
+YAML parse and Ansible syntax check passed; **no image has been built yet**
+(the first build on the target proves the subscription access of the rootless
+build). **Source 2.10.0** (application): the project config is YAML; a role
+leads only when marked `teamleader: true` (no implicit lead); the role key is
 `agent_profile` (old JSON configs and `profile` still read). **Source
 2.7.x–2.9.0** adds the [MCP server for CCNG](#mcp-server-for-ccng) and
-prepares the move onto a new TRA VM. Python compile, local parser checks and
-Ansible syntax check passed; nothing of 2.7.0–2.10.0 is deployed. Still to
-do: the TRA target (AutoDeploy cold resize job ready in source) and the CCNG
-client entry.
+prepares the move onto a new TRA VM. Nothing of 2.7.0–2.11.0 is deployed.
+Still to do: the TRA target (AutoDeploy cold resize job ready in source) and
+the CCNG client entry.
 
 **Deployed and verified on v49: 2.6.0** (Job 214 — Deploy Assistant Team, 2026-12-21
 22:15–22:25 CET, `failed=0`): lifecycle test and real-CLI idle test passed for
@@ -39,6 +45,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 - 2.6.0: the header and closing line show the send time (Austrian time).
 - 2.7.x–2.9.0 (source): MCP server for CCNG; 2.9.0: localhost and internal network, `ansible.mcp` smoke test.
 - 2.10.0 (source): YAML project config, marked team leader (`teamleader: true`), key `agent_profile`.
+- 2.11.0 (source): UBI 9 images with `ansible-core`, `ansible-lint`, `yamllint`, `ripgrep`; image revision in the tag; profiles on host Node.js 22 and Python 3.12.
 
 ### Open decisions and next steps (2026-12-22)
 
@@ -46,7 +53,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 |---|---|---|
 | Run assistant-team on a TRA VM, cold resize | **decided 2026-12-22** (direction); not implemented | plan: AutoDeploy cold resize of the TRA VM (6 vCPU, 20992 MiB, +40G disk), install onto TRA, MCP on localhost, retire the team VM (no move of `devteam1`, user 2026-12-22) |
 | MCP server on the VM for CCNG | **implemented in source 2.7.0** (decisions 2026-12-22: official MCP Python SDK from PyPI, read and write, HTTPS with a self-signed certificate, token, direct internal network) | TRA target after the AutoDeploy cold resize job; CCNG client side; Codex client test |
-| Development tools for workers (`ansible-core`, `ansible-lint`, `yamllint`) | one shared read-only tool directory agreed in principle; workers install extras in their own home or the project workspace | user: tool list and approval of the installation |
+| Development tools for workers (`ansible-core`, `ansible-lint`, `yamllint`) | **implemented in source 2.11.0** (user decisions 2026-12-22: Red Hat RPMs in UBI 9 images, `ripgrep` from EPEL 9); workers install extras in their own home or the project workspace | first image build on the target (not built yet) |
 | Git work in the shared workspace | proposal: one `git worktree` per worker, so a branch change does not affect the others | user decision |
 | Vault password files and the secrets repository in the project workspace | not provided; workers report this as a blocker | user decision (all visible workers would see the passwords) |
 | Shared login per account profile | proposal in [docs/flexible-roles-design.md](docs/flexible-roles-design.md) | user decision; until then avoid two roles on one Codex/Claude-account profile |
@@ -187,15 +194,33 @@ roles:
   set or lock its password) runs rootless Podman
   (certified `podman` role), lingers, has cpu/memory/pids delegated; SELinux
   module `ac_agents_codex` for the Codex sandbox (certified `selinux` role).
-- **Images**: one per harness, `localhost/assistant-connector-<claude|codex|gemini|mistral>:<version>`;
-  Antigravity runs in the Gemini image.
+- **Images**: one per harness, `localhost/assistant-connector-<claude|codex|gemini|mistral>:<version>-<revision>`;
+  Antigravity runs in the Gemini image. Built at deployment time on the
+  host, in the runtime account's rootless store, from UBI 9
+  (`registry.access.redhat.com/ubi9/ubi:9.9`, pinned by digest; user decision
+  2026-12-22). Red Hat packages come through the host's subscription: Node.js
+  22 (AppStream module stream) or Python 3.12, `git-core`, `tmux`, `python3`
+  (3.9, runs the connector hooks), `procps-ng`, and the development tools
+  `ansible-core`, `ansible-lint`, `yamllint` from the AAP 2.7 repository;
+  `ripgrep` from EPEL 9. The CLI comes from npm (`--prefix /usr/local`) or
+  PyPI (Vibe). Same runtime contract as before: user `agent` (UID/GID 1000),
+  `HOME=/home/agent`, working directory `/workspace`. The image revision
+  (`r1` = first UBI 9 build) rises with every Containerfile or base image
+  change, so each change builds new images once; stopped role containers
+  with an older image are recreated on the next start, running ones keep
+  their image until the project restarts.
 - **Application** (`app/`, deployed unchanged to `~ac-agents/ac-agents/`):
   the `team` command (`connector-team.py`, `project-team.py`), the
   container hooks, the login helpers. Each project gets one container per
   role, started by systemd user units.
 - **Login profiles**: eight directories in `model-environments/`
   (claude, codex, gemini, mistral × work, priv), each with a host copy of its
-  CLI and `./login`. claude-work and gemini-work use Vertex AI: the
+  CLI and `./login`. Claude, Codex and Gemini are copied out of their images
+  (`/usr/local/lib/node_modules/...`); Codex and Gemini run with the host's
+  `/usr/bin/node` (`nodejs:22/common`, the stream of the images). Vibe is
+  installed with pip into a Python 3.12 venv in the profile's `.install/`
+  (host `python3.12`); the connector writes Vibe's configuration with
+  `/usr/bin/python3.12`. claude-work and gemini-work use Vertex AI: the
   deployment writes their project, region and models (`.vertex.json`) and
   installs the Google Cloud CLI for the Google login.
 - **Roles**: per project in its config (see "Roles"); not part of the
@@ -377,9 +402,11 @@ deployer):
   from `env_variables.yml` (inline vault, vault ID cac:
   `vaulted_assistant_team_vertex_project`, `vaulted_assistant_team_logins`).
 
-Code constants (CLI versions, download checksums, profile layout) are in
-`playbooks/roles/assistant_team/vars/main.yml`: they must match the
-application (`VERSIONS` in `app/routing/connector-team.py`).
+Code constants (CLI versions, image revision, base image, download
+checksums, profile layout) are in `playbooks/roles/assistant_team/vars/main.yml`:
+`assistant_team_versions` and `assistant_team_image_revision` must match
+`VERSIONS` and `IMAGE_REVISION` in `app/routing/connector-team.py`. Raise both
+revisions together with every change of a Containerfile or the base image.
 
 AAP label: `assistant_team` (user decision 2026-12-13) on the owned job
 templates, workflow and inventory.
@@ -417,7 +444,21 @@ A saved login is not proof of model access (tokens expire).
 - The local workstation has no `redhat.rhel_system_roles`; local syntax checks
   need a stub of that module. The AAP execution environment has the
   collection.
+- The UBI 9 build relies on the host's subscription (Simple Content Access;
+  `/usr/share/containers/mounts.conf` maps the entitlement and `redhat.repo`
+  into the build; the AAP repository is enabled per build with
+  `--enablerepo`). Checked read-only on the VM, **not yet proven by a real
+  rootless build**.
+- `ripgrep` is not in RHEL: the images install `epel-release` from the
+  Fedora EPEL URL, then `ripgrep` (signed by the EPEL key).
+- Old image tags stay in the runtime account's store after a revision change
+  (disk space); remove them by hand with `podman image prune -a` when no
+  project uses them.
+- Profile CLI copies are created only when missing. An existing installation
+  keeps its earlier copies (Debian-built, portable Python); remove the
+  profiles' `.install/` directories before a rerun for a clean 2.11.0 state.
+  The TRA target is a fresh installation.
 
 ## Deferred work
 
-[TODO.md](TODO.md): rebuild the Node CLI images on UBI 10 (on hold).
+[TODO.md](TODO.md): UBI 10 as a later base (future option).

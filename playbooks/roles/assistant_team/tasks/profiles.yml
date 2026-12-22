@@ -36,7 +36,7 @@
     cmd: >-
       set -o pipefail;
       podman run --rm --network=none
-      localhost/assistant-connector-{{ item.export.image }}:{{ assistant_team_versions[item.export.image] }}
+      localhost/assistant-connector-{{ item.export.image }}:{{ assistant_team_versions[item.export.image] }}-{{ assistant_team_image_revision }}
       tar -C /usr/local -cf - {{ item.export.paths | map('quote') | join(' ') }}
       | tar -C {{ (assistant_team_models ~ '/' ~ item.name ~ '/.install') | quote }} -xf -
     executable: /bin/bash
@@ -45,38 +45,18 @@
   loop_control:
     label: "{{ item.name }}"
 
-# The portable Python replaces the image's interpreter and standard library
-# and keeps Vibe's site-packages.
-- name: Download the portable Python for Vibe
-  ansible.builtin.get_url:
-    url: "{{ assistant_team_downloads.python.url }}"
-    checksum: "{{ assistant_team_downloads.python.checksum }}"
-    dest: "{{ assistant_team_connector }}/dist/python.tar.gz"
-    owner: "{{ assistant_team_user }}"
-    group: "{{ assistant_team_user }}"
-    mode: "0600"
-
-- name: Overlay the portable Python
-  ansible.builtin.unarchive:
-    src: "{{ assistant_team_connector }}/dist/python.tar.gz"
-    dest: "{{ assistant_team_models }}/{{ item.name }}/.install"
-    remote_src: true
-    extra_opts: [--strip-components=1]
-    owner: "{{ assistant_team_user }}"
-    group: "{{ assistant_team_user }}"
-    creates: "{{ assistant_team_models }}/{{ item.name }}/.install/.portable-python-version"
-  loop: "{{ assistant_team_profiles | selectattr('python', 'defined') }}"
-  loop_control:
-    label: "{{ item.name }}"
-
-- name: Mark the portable Python
-  ansible.builtin.copy:
-    content: "{{ assistant_team_downloads.python.version }}\n"
-    dest: "{{ assistant_team_models }}/{{ item.name }}/.install/.portable-python-version"
-    owner: "{{ assistant_team_user }}"
-    group: "{{ assistant_team_user }}"
-    mode: "0600"
-  loop: "{{ assistant_team_profiles | selectattr('python', 'defined') }}"
+# Vibe runs with the host's Python 3.12 (host.yml) from its own environment
+# in .install/; native-cli.py starts .install/bin/python3 .install/bin/vibe.
+# A venv instead of a copy out of the image: the image's /usr/local packages
+# would need PYTHONPATH for two site-packages directories (lib and lib64).
+- name: Install Vibe into its own environment
+  become: true
+  become_user: "{{ assistant_team_user }}"
+  ansible.builtin.pip:
+    name: "{{ item.package }}=={{ item.version }}"
+    virtualenv: "{{ assistant_team_models }}/{{ item.name }}/.install"
+    virtualenv_command: python3.12 -m venv
+  loop: "{{ assistant_team_profiles | selectattr('venv', 'defined') }}"
   loop_control:
     label: "{{ item.name }}"
 
@@ -94,27 +74,6 @@
   loop: "{{ assistant_team_profiles | selectattr('copy_from', 'defined') }}"
   loop_control:
     label: "{{ item.name }} from {{ item.copy_from }}"
-
-- name: Create the bin directory of the profiles that share Node
-  ansible.builtin.file:
-    path: "{{ assistant_team_models }}/{{ item.name }}/.install/bin"
-    state: directory
-    owner: "{{ assistant_team_user }}"
-    group: "{{ assistant_team_user }}"
-    mode: "0700"
-  loop: "{{ assistant_team_profiles | selectattr('node_from', 'defined') }}"
-  loop_control:
-    label: "{{ item.name }}"
-
-- name: Share Node with the profiles that need it
-  ansible.builtin.file:
-    src: "{{ assistant_team_models }}/{{ item.node_from }}/.install/bin/node"
-    dest: "{{ assistant_team_models }}/{{ item.name }}/.install/bin/node"
-    state: hard
-    mode: "0755"  # same inode: the mode of the exported node binary
-  loop: "{{ assistant_team_profiles | selectattr('node_from', 'defined') }}"
-  loop_control:
-    label: "{{ item.name }} from {{ item.node_from }}"
 
 - name: Download the Antigravity CLI
   ansible.builtin.get_url:

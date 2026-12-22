@@ -2,13 +2,25 @@ ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 ARG PACKAGE
 ARG PACKAGE_VERSION
-# tmux: the team's wake path and attach; python3 and procps: the connector
-# hooks and the Codex app server's process inspection.
-RUN apt-get update && apt-get install -y --no-install-recommends git ripgrep ca-certificates tmux python3 procps \
-    && rm -rf /var/lib/apt/lists/* \
-    && npm install -g "${PACKAGE}@${PACKAGE_VERSION}" \
+# Red Hat packages come from the build host's subscription (the host's
+# redhat.repo and entitlement through /run/secrets); the AAP repository is
+# disabled by default, hence --enablerepo. Node.js 22 is the AppStream module
+# stream; ripgrep comes from EPEL 9 (not in RHEL). tmux: the team's wake path
+# and attach; python3 and procps-ng: the connector hooks and the Codex app
+# server's process inspection; ansible-core, ansible-lint, yamllint: the
+# workers' development tools. Change assistant_team_image_revision (and
+# IMAGE_REVISION in connector-team.py) whenever this file changes.
+RUN dnf -y module enable nodejs:22 \
+    && dnf -y install --setopt=install_weak_deps=False --nodocs \
+       --enablerepo=ansible-automation-platform-2.7-for-rhel-9-x86_64-rpms \
+       nodejs npm git-core tmux python3 procps-ng ansible-core ansible-lint yamllint \
+       https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm \
+    && dnf -y install --setopt=install_weak_deps=False --nodocs ripgrep \
+    && dnf clean all \
+    && npm install -g --prefix /usr/local "${PACKAGE}@${PACKAGE_VERSION}" \
     && npm cache clean --force \
-    && usermod -l agent -d /home/agent -m node
+    && groupadd --gid 1000 agent \
+    && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/agent --shell /bin/bash agent
 ENV HOME=/home/agent DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 USER 1000:1000
 WORKDIR /workspace
