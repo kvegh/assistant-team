@@ -14,7 +14,7 @@ Only the project's own tree is touched (os.walk does not follow symlinks).
 Agent choice: fix it in the product's destroy path, not only in the test, so
 real projects with a Mistral role can be destroyed too. The leftover test
 project on the TRA was removed by hand (test data only).
-Commit: see follow-up entry.
+Commit: 98156c0.
 
 ## 2.12.3: Node.js harness images include the full ICU data — 2026-12-23 CET
 
