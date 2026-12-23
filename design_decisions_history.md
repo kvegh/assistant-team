@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Team configuration reference (2.12.1) — 2026-12-23 CET
+
+The user asked where the new team config format is documented. It was only in
+the README section "Roles" and the operator guide, without a full field
+reference; the design document still showed the old JSON format. New
+`docs/team-config.md`: every key with type, default and limits, team leader
+rules, visible/hidden/report roles, the default team, version 1 files and the
+error cases, checked against `environment-config.py`. The README links it; the
+design document marks its JSON examples as historical. Documentation only.
+
 ## 2.12.5: open the MCP port in the host firewall — 2026-12-23 CET
 
 Fix during the first TRA deployment (user direction 2026-12-22: "fix stuff

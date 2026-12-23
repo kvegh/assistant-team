@@ -166,6 +166,9 @@ receipt task from the functional test.
 
 ## Roles
 
+Full reference of the team configuration (all keys, limits, errors,
+examples): [docs/team-config.md](docs/team-config.md).
+
 ```yaml
 version: 2
 project: demo

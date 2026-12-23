@@ -2,8 +2,9 @@
 
 > **Superseded in part (2.10.0, user decision 2026-12-22):** the config is
 > YAML, the role key is `agent_profile`, and a role leads only when it is
-> marked `teamleader: true` (no implicit "first role = lead"). See the README
-> section "Roles" and the decision history.
+> marked `teamleader: true` (no implicit "first role = lead"). The current
+> format is documented in [team-config.md](team-config.md); the JSON examples
+> and the first-role rule below are historical.
 
 Status: **implemented in source 2.3.0** (2026-12-21 CET). Not yet deployed or
 run on the VM; the extended `validate_projects.py` has not run yet. The
