@@ -49,7 +49,7 @@ Verification: Python compile, YAML parse, Ansible syntax check of
 `deploy.yml` (stubbed collections), local evaluation of the slot rule with the
 current CMDB and two altered copies (kept slot, new slot, double use).
 Not run: AAP job, CMDB write, functional test.
-Implementation commit: pending (recorded in a follow-up commit).
+Implementation commit: `b830e79`.
 
 ## Team configuration reference (2.12.6) — 2026-12-23 CET
 
