@@ -73,17 +73,9 @@
 
 # The server listens on all addresses (localhost for CCNG on the TRA, the
 # internal network for the ansible.mcp smoke test from the automation node).
-# AutoDeploy VMs run firewalld (zone public), so the port is opened; TLS and
-# the bearer token protect it.
-- name: Open the MCP port in the host firewall
-  ansible.builtin.include_role:
-    name: redhat.rhel_system_roles.firewall
-  vars:
-    firewall:
-      - port: "{{ assistant_team_mcp_port }}/tcp"
-        state: enabled
-        permanent: true
-        runtime: true
+# The TRA has no guest firewall by design (user decision 2026-12-23: the
+# hypervisor firewall protects the internal network); TLS and the bearer
+# token protect the port.
 
 - name: Enable and start the MCP server
   become: true

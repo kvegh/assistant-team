@@ -14,7 +14,13 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.15.1 source (2026-12-23 CET)
+## Current state — 2.16.0 source (2026-12-23 CET)
+
+**Source 2.16.0:** no guest firewall by design (user decision 2026-12-23:
+"internal networks and disconnected network VMs should have no firewall at
+all. The hypervisor firewall protects."). The role no longer opens the MCP
+port in firewalld; AutoDeploy's "Configure RHEL OS" stops and disables
+firewalld on the TRA.
 
 **Source 2.15.0:** Antigravity (`gemini-priv`) starts with `--mode=auto`, so every
 profile starts in automatic mode.
@@ -108,6 +114,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 - 2.13.0 (source): codex-work login from the AutoDeploy Codex login pool (slot in the AutoDeploy CMDB); codex-priv no longer a default.
 - 2.14.0 (source): no pinned CLI versions; the deployment installs the newest CLIs and `team start` updates them (new image per release, previous image kept).
 - 2.15.0 (source): the runtime account gets the GitHub SSH key and `~/vpfs` (Vault password files, mode 0400), copied from the CCNG account on the same VM.
+- 2.16.0 (source): the MCP port opening of 2.12.5 is removed; the TRA has no guest firewall (AutoDeploy "Configure RHEL OS" stops firewalld).
 
 ### Open decisions and next steps (2026-12-22)
 
@@ -383,8 +390,9 @@ installation: `playbooks/roles/assistant_team/tasks/mcp.yml`.
   JSON responses, on all addresses of the TRA host: `https://127.0.0.1:8443/mcp`
   for CCNG workers on the same host, the internal address for the
   `ansible.mcp` smoke test from AAP. No plain HTTP, also not on localhost
-  (user decisions 2026-12-22). The role opens the port in the TRA's
-  firewalld (zone public) with `redhat.rhel_system_roles.firewall`.
+  (user decisions 2026-12-22). The TRA has no guest firewall by design
+  (user decision 2026-12-23); the hypervisor firewall protects the internal
+  network, TLS and the bearer token protect the port.
 - **TLS**: a self-signed server certificate (`CA:FALSE`, `serverAuth`, SAN
   `127.0.0.1`, `localhost` and the fixed internal addresses of the TRA
   flavours, 5 years; agent choice: all flavours, so any TRA can host it). Clients trust this
@@ -434,7 +442,7 @@ installation: `playbooks/roles/assistant_team/tasks/mcp.yml`.
   sessions read the entries; running sessions keep their configuration.
 - **Removal**: the server and the CCNG entries live only on the TRA VM;
   "Retire TRA" removes the VM. Open gaps: setting the token empty later does
-  not stop or remove an installed server, its firewall port or the CCNG entries; there is no
+  not stop or remove an installed server or the CCNG entries; there is no
   removal of the team alone from a TRA that stays.
 
 **Why custom code**: no Ansible module or existing tool serves the team

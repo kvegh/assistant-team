@@ -1,5 +1,21 @@
 # Design decisions history
 
+## 2.16.0: no guest firewall on the TRA — 2026-12-23 12:55 CET
+
+User decision (2026-12-23, Beads ccng-wd-q40b), verbatim: "internal networks
+and disconnected network VMs should have no firewall at all. The hypervisor
+firewall protects." The role no longer opens the MCP port with
+`redhat.rhel_system_roles.firewall` (added in 2.12.5). That role also starts
+and enables firewalld, so it would have turned the guest firewall back on.
+AutoDeploy's "Configure RHEL OS" (public AutoDeploy 2.13.0) stops and disables
+firewalld on every RHEL guest, including the TRA. TLS and the bearer token
+still protect the MCP port. `redhat.rhel_system_roles` stays a requirement
+(podman, podman_image, selinux).
+
+Verification: YAML parse. Not run: "Deploy Assistant Team" and its MCP smoke
+test on a TRA after "Configure RHEL OS".
+Implementation commit: pending (follow-up documentation commit).
+
 ## 2.15.1: CMDB key ccng_codex_login — 2026-12-23 CET
 
 User decision (2026-12-23): the CMDB key `codex_login` is renamed to
