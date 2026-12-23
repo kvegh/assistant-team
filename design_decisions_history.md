@@ -17,7 +17,7 @@ Change: `Containerfile.node` installs `nodejs-full-i18n`; the image revision
 goes from r1 to r2 (`vars/main.yml` and `connector-team.py`), so the next run
 builds new images. Agent choice: install the one missing package instead of
 allowing all weak dependencies, to keep the images small.
-Commit: see follow-up entry.
+Commit: bfc2fe6.
 
 ## 2.12.2: install play pins the platform Python — 2026-12-23 CET
 
