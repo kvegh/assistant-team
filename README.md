@@ -14,7 +14,7 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.12.3 source (2026-12-23 CET)
+## Current state — 2.12.4 source (2026-12-23 CET)
 
 **Source 2.12.0** (TRA target): the assistant team installs onto a selected,
 newly deployed TRA VM. Deploying the use case creates only the AAP objects;
@@ -27,8 +27,8 @@ functional test failed on a stale JSON read of the YAML project config
 (fixed in 2.12.1). The second deploy run failed in the SELinux system role
 because interpreter discovery picked the Python 3.12 the role installs (fixed
 in 2.12.2). The third run failed in the native idle check: Node crashed in the
-Gemini image without its ICU data (fixed in 2.12.3, image revision r2; rerun
-pending). The former team VM path (inventory
+Gemini image without its ICU data (fixed in 2.12.3, image revision r2), and `team destroy` left the
+test project behind (fixed in 2.12.4; rerun pending). The former team VM path (inventory
 "Assistant Team", host `assistant-team`) is superseded; its AAP objects and
 the VM remain until a separate retirement decision.
 
@@ -64,6 +64,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 - 2.12.1: the lifecycle test reads the default project config as YAML (it was still read as JSON since 2.10.0).
 - 2.12.2: the install play pins the RHEL platform Python, so reruns work after the role installed Python 3.12.
 - 2.12.3: the Node.js harness images include `nodejs-full-i18n` (image revision r2); without it the Gemini CLI crashed at start.
+- 2.12.4: `team destroy` also removes the read-only plugin directories of Mistral Vibe.
 
 ### Open decisions and next steps (2026-12-22)
 

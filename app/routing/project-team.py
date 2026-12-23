@@ -571,6 +571,11 @@ def retire_project(name, archive=False):
             raise
         print('Archived project '+name+' to '+str(destination)+'; account profiles and other projects were preserved.')
     else:
+        # Mistral Vibe stores plugin packages in read-only directories (mode
+        # 0500) in the role home; their entries cannot be unlinked until the
+        # directory is writable again. os.walk does not follow symlinks.
+        for directory,_,_ in os.walk(path):
+            if not os.access(directory,os.W_OK):os.chmod(directory,0o700)
         shutil.rmtree(path)
         print('Destroyed project '+name+'; account profiles, images and other projects were preserved.')
 
