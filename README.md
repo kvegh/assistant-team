@@ -16,6 +16,12 @@ Decisions and earlier designs: [design_decisions_history.md](design_decisions_hi
 
 ## Current state — 2.13.0 source (2026-12-23 CET)
 
+**Operating state (user, 2026-12-23):** the only running assistant team is
+`devteam1` on `tra-dev-v57` (installed by "Deploy Assistant Team" on a TRA,
+with the MCP server). All other assistant teams on all hypervisors are
+stopped. The former team VM `assistant-team` on `ahvb` still exists; its
+retirement (and of its AAP objects) waits for a user decision.
+
 **Source 2.13.0** (Codex login from the pool, user decisions 2026-12-23):
 the team's codex-work profile gets its login from the AutoDeploy credential
 "AutoDeploy - Codex login pool". The AutoDeploy CMDB records the team's slot
