@@ -12,7 +12,7 @@ same test's version 1 check, which ran first, had asserted the YAML default.
 Change: read the file with `yaml.safe_load` (PyYAML is already required by
 `environment-config.py`). Only the test changes; the product is unchanged.
 Agent choice: `yaml.safe_load` in the test instead of importing the product's
-`read_config`, to keep the test small. Commit: see follow-up entry.
+`read_config`, to keep the test small. Commit: a28bcb2.
 
 ## 2.12.0: install onto a marked TRA VM with a cold resize; CCNG MCP entries — 2026-12-22 CET
 
