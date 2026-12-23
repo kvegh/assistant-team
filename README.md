@@ -22,8 +22,9 @@ profile starts in automatic mode.
 **Operating state (user, 2026-12-23):** the only running assistant team is
 `devteam1` on `tra-dev-v57` (installed by "Deploy Assistant Team" on a TRA,
 with the MCP server). All other assistant teams on all hypervisors are
-stopped. The former team VM `assistant-team` on `ahvb` still exists; its
-retirement (and of its AAP objects) waits for a user decision.
+stopped. The former team VM `assistant-team` on `ahvb` is retired (Job 234 —
+Retire VMs, 2026-12-23), and the use case `assistant_team` is removed from AAP
+v49 (Job 245 — Retire AAP UseCases; the CMDB lists it only for aap27-v57).
 
 **Source 2.15.0** (GitHub key and Vault password files, user decision
 2026-12-23): the runtime account gets the TRA Git key, the GitHub host key
