@@ -10,3 +10,7 @@
       2026-12-22). Open design: which role answers (fixed or marked in the
       project config), waiting for the reply (broker ask/wait_for_reply), and
       the gateway rule (roles cannot send to `ccng` today). Beads `ccng-wd-8wyo`.
+      Finding 2026-12-23: the broker's ask/reply path needs no gateway change
+      (a role may reply to an ask addressed to it); proposal
+      `ask(project, role, question, timeout)` with the role chosen by the caller,
+      no special information role. Still deferred (user, 2026-12-23).
