@@ -1,5 +1,15 @@
 # Design decisions history
 
+## 2.15.0: Antigravity starts in automatic mode — 2026-12-23 CET
+
+User decision (2026-12-23): all profiles start in automatic mode. Claude,
+Codex, Gemini and Vibe already did (2.4.x); Antigravity (`gemini-priv`) was
+left in its default mode because 1.3.1 had no reviewed automatic mode. Since
+2.14.0 the team runs the newest CLIs (Antigravity 1.6.3 at the time), so the
+launch adds `--mode=auto` (reviewed automatic mode since 1.3.5). The plain
+skip-permissions mode, which also disables Antigravity's own sandbox, is not
+used. The flag was not tested with a real Antigravity run here.
+
 ## 2.15.0: GitHub key and Vault password files for the runtime account — 2026-12-23 10:55 CET
 
 User decision (2026-12-23, verbatim): "the CCNG and the assistant team linux

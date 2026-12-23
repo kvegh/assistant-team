@@ -16,6 +16,9 @@ Decisions and earlier designs: [design_decisions_history.md](design_decisions_hi
 
 ## Current state — 2.15.0 source (2026-12-23 CET)
 
+**Source 2.15.0:** Antigravity (`gemini-priv`) starts with `--mode=auto`, so every
+profile starts in automatic mode.
+
 **Operating state (user, 2026-12-23):** the only running assistant team is
 `devteam1` on `tra-dev-v57` (installed by "Deploy Assistant Team" on a TRA,
 with the MCP server). All other assistant teams on all hypervisors are
@@ -143,9 +146,9 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
   `workspace-write` sandbox and `on-request`, with
   `approvals_reviewer="auto_review"` (reviewer subagent); Gemini
   `--approval-mode=yolo` and Mistral Vibe `--auto-approve` (plain
-  auto-approval, no reviewer in these versions); Antigravity unchanged
-  (1.3.1 had no reviewed auto mode, which needs 1.3.5+; adopting `--mode=auto`
-  now that the newest release runs is a separate decision). Since 2.14.0 the
+  auto-approval, no reviewer in these versions); Antigravity
+  `--mode=auto` (reviewed automatic mode since 1.3.5; adopted in 2.15.0, user
+  decision 2026-12-23: all profiles start in automatic mode). Since 2.14.0 the
   team runs the newest CLIs; these flags were checked with the versions named
   here, and a later release can change their behavior.
 - **`team status`** shows the native CLI state per running role

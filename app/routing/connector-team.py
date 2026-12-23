@@ -752,10 +752,11 @@ def launch(name):
          'codex':['codex','--no-daemon','-c','check_for_update_on_startup=false',*CODEX_NO_PLUGINS,*CODEX_NO_SUBAGENTS,'--sandbox','workspace-write','--ask-for-approval','on-request','-c','approvals_reviewer="auto_review"'],
          'gemini':['gemini','--approval-mode=yolo'],'mistral':['vibe','--auto-approve']}[flavour]
     if antigravity_executable(name) is not None:
-        # Antigravity: left in its default mode. 1.3.1 had no reviewed auto mode
-        # (--mode=auto needs 1.3.5+) and its plain skip-permissions also disables its
-        # own sandbox; adopting --mode=auto with the newest releases is a separate decision.
-        cmd=['/opt/antigravity/agy']
+        # Antigravity: reviewed automatic mode (--mode=auto, since 1.3.5), like
+        # the other CLIs (user decision 2026-12-23: all profiles start in auto mode;
+        # the CLIs are always the newest release). Its plain skip-permissions
+        # mode, which also disables its own sandbox, is not used.
+        cmd=['/opt/antigravity/agy','--mode=auto']
         vertex_command=['env','-u','ANTHROPIC_API_KEY','-u','ANTHROPIC_AUTH_TOKEN','-u','CLAUDE_CODE_OAUTH_TOKEN','-u','OPENAI_API_KEY','-u','MISTRAL_API_KEY', '-u','GEMINI_API_KEY','-u','GOOGLE_API_KEY','-u','GOOGLE_GENAI_USE_VERTEXAI','-u','GOOGLE_CLOUD_PROJECT','-u','GOOGLE_CLOUD_LOCATION','-u','GOOGLE_APPLICATION_CREDENTIALS','-u','GOOGLE_GENAI_USE_GCA','-u','GEMINI_MODEL','AGY_CLI_DISABLE_AUTO_UPDATE=true']
     elif flavour in ['claude','gemini'] and spec.get('auth_directory',flavour+'-work')==flavour+'-work':
         provider=json.loads((role_home(name)/'.vertex.json').read_text())
