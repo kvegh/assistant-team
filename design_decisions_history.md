@@ -14,7 +14,7 @@ still protect the MCP port. `redhat.rhel_system_roles` stays a requirement
 
 Verification: YAML parse. Not run: "Deploy Assistant Team" and its MCP smoke
 test on a TRA after "Configure RHEL OS".
-Implementation commit: pending (follow-up documentation commit).
+Implementation commit: `817d355d9c104504ad5b6b1dbf7683adcc7a1a74`.
 
 ## 2.15.1: CMDB key ccng_codex_login — 2026-12-23 CET
 
