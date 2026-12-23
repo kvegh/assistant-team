@@ -77,7 +77,7 @@ real version lookups of `cli-versions.py` and of `tasks/versions.yml`
 (local playbook, read-only GETs) returned claude 2.1.357, codex 0.180.0,
 gemini 0.74.1, mistral 3.2.8, antigravity 1.6.3. Not run: AAP job, image
 build with these versions, `team start` update on a TRA, functional test.
-Implementation commit: recorded in the next documentation commit.
+Implementation commit: `efaf30d`.
 
 ## 2.13.0: codex-work login from the AutoDeploy Codex login pool — 2026-12-23 CET
 
