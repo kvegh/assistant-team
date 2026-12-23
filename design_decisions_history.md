@@ -1,5 +1,22 @@
 # Design decisions history
 
+## 2.12.2: install play pins the platform Python — 2026-12-23 CET
+
+Fix during the first TRA deployment (user direction 2026-12-22: "fix stuff
+along the way, the architecture is set"). The second "Deploy Assistant Team"
+run failed in `redhat.rhel_system_roles.selinux` ("Get SELinux modules
+facts"): python3-libsemanage was missing for `/usr/bin/python3.12`.
+Confirmed cause: the role itself installs Python 3.12 on the host
+(`tasks/host.yml`, for the Vibe and MCP venvs); the first run discovered
+`/usr/bin/python3.9`, every later run discovers 3.12, which has no SELinux
+bindings. Change: the play "Install the assistant team" sets
+`ansible_python_interpreter: /usr/bin/python3` (RHEL platform Python).
+Agent choice: pin only this play (the other plays run modules that work with
+either Python) instead of a host or inventory setting, because the assistant
+team owns the Python 3.12 installation. Other AAP jobs on the same TRA host
+that use RHEL system roles can meet the same discovery change; that is an
+open point for AutoDeploy, not changed here. Commit: see follow-up entry.
+
 ## 2.12.1: lifecycle test reads the YAML project config — 2026-12-22 CET
 
 Fix during the first TRA deployment (user direction 2026-12-22: "fix stuff

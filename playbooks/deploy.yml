@@ -62,6 +62,12 @@
 - name: Install the assistant team
   hosts: "{{ tra_vm_name }}"
   become: true
+  # The role installs Python 3.12 on the host (tasks/host.yml), so interpreter
+  # discovery picks it on every later run. The SELinux system role needs the
+  # platform Python bindings (python3-libsemanage), which exist only for the
+  # RHEL platform Python, so this play pins it.
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
   roles:
     - role: assistant_team
       # The project ID is a credential input so that the CaC keeps all
