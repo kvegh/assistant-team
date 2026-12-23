@@ -1,5 +1,18 @@
 # Design decisions history
 
+## 2.15.1 deployed and verified on tra-dev-v57 — 2026-12-23 CET
+
+Job 417 — Deploy Assistant Team (AAP v57, launched from this chat through the
+v57 API with the token from the AutoDeploy Vault; tra_vm_name tra-dev-v57;
+revision `0b25a0c`) succeeded 12:37–12:58 CET: tra-dev-v57 ok=165 changed=27
+failed=0. Verified from the job events: Codex slot check passed, codex-work
+restored from pool slot 3, MCP SDK installed, MCP server enabled and started,
+firewall port opened, certificate trusted system-wide, Codex MCP block
+registered, Claude entry already present (skipped), `ansible.mcp` smoke test
+listed all five tools. Earlier runs 401 and 411 failed (missing
+`cac_repository`; pool slot 3 not yet in the v57 credential). Open: a live
+CCNG tool call from a new session; Codex and the self-signed certificate.
+
 ## 2.16.0: no guest firewall on the TRA — 2026-12-23 12:55 CET
 
 User decision (2026-12-23, Beads ccng-wd-q40b), verbatim: "internal networks

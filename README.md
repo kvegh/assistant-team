@@ -25,6 +25,15 @@ firewalld on the TRA.
 **Source 2.15.0:** Antigravity (`gemini-priv`) starts with `--mode=auto`, so every
 profile starts in automatic mode.
 
+**Deployed and verified on `tra-dev-v57`: 2.15.1** (Job 417 — Deploy
+Assistant Team on AAP v57, 2026-12-23 12:37–12:58 CET, `failed=0`,
+tra-dev-v57 ok=165 changed=27). The run restored codex-work from pool slot 3,
+started the MCP server, trusted its certificate, registered it for CCNG's
+Codex (block) and Claude (entry already present, unchanged), and the
+`ansible.mcp` smoke test listed all five tools. Not yet verified: a CCNG
+session calling the tools (only new sessions read the entry) and Codex's
+acceptance of the self-signed certificate.
+
 **Operating state (user, 2026-12-23):** the only running assistant team is
 `devteam1` on `tra-dev-v57` (installed by "Deploy Assistant Team" on a TRA,
 with the MCP server). All other assistant teams on all hypervisors are
