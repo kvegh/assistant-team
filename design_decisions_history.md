@@ -31,7 +31,7 @@ Verification: YAML parse; a local run of `tra_secrets.yml` against
 temporary directories (first run changed, second run unchanged, missing
 Vault file fails with the message). Full syntax check not possible locally
 (collections `ansible.controller` and others not installed). Not run on AAP.
-Implementation commit: pending (follow-up documentation commit).
+Implementation commit: `1c417d4c83c579745b416a37132378991a3b5006`.
 
 ## 2.14.0: newest CLIs, updated at team start — 2026-12-23 10:40 CET
 
