@@ -15,7 +15,7 @@ Agent choice: pin only this play (the other plays run modules that work with
 either Python) instead of a host or inventory setting, because the assistant
 team owns the Python 3.12 installation. Other AAP jobs on the same TRA host
 that use RHEL system roles can meet the same discovery change; that is an
-open point for AutoDeploy, not changed here. Commit: see follow-up entry.
+open point for AutoDeploy, not changed here. Commit: 94b62dd.
 
 ## 2.12.1: lifecycle test reads the YAML project config — 2026-12-22 CET
 
