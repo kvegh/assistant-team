@@ -14,7 +14,7 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.15.0 source (2026-12-23 CET)
+## Current state — 2.15.1 source (2026-12-23 CET)
 
 **Source 2.15.0:** Antigravity (`gemini-priv`) starts with `--mode=auto`, so every
 profile starts in automatic mode.
@@ -660,7 +660,7 @@ Since 2.13.0 (user decisions 2026-12-23). The AutoDeploy credential
 slots `codex_auth_1` … `codex_auth_3` and injects them as
 `codex_login_pool_codex_auth_<n>`. All slots in `codex_login_slots`
 (AutoDeploy inventory) are assignable. The AutoDeploy CMDB (`cmdb_state.yml`)
-records the consumer of each slot: CCNG on a TRA as `codex_login` (TRA use
+records the consumer of each slot: CCNG on a TRA as `ccng_codex_login` (TRA use
 case), the assistant team on that TRA as `assistant_team_codex_login`. One
 slot serves one consumer only: copies of a Codex login in concurrent use
 invalidate each other (rotating refresh token).

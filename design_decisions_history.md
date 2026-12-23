@@ -1,5 +1,13 @@
 # Design decisions history
 
+## 2.15.1: CMDB key ccng_codex_login — 2026-12-23 CET
+
+User decision (2026-12-23): the CMDB key `codex_login` is renamed to
+`ccng_codex_login`. The team's slot logic (`tasks/codex_slot.yml`) counts a
+slot as used under `ccng_codex_login` or `assistant_team_codex_login`. Pairs
+with AutoDeploy runtime 2.9.0 (`01025da`), TRA use case (`038e991`) and the
+renamed keys in the AutoDeploy CMDB. Not run live.
+
 ## 2.15.0: Antigravity starts in automatic mode — 2026-12-23 CET
 
 User decision (2026-12-23): all profiles start in automatic mode. Claude,

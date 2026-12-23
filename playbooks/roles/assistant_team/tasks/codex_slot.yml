@@ -2,7 +2,7 @@
 # Choose the Codex login of the team's codex-work profile from the AutoDeploy
 # credential "AutoDeploy - Codex login pool" (playbooks/deploy.yml, user
 # decision 2026-12-23). The AutoDeploy CMDB (cmdb_state.yml) records who uses
-# which slot: CCNG on a TRA as `codex_login` (TRA use case), the team on the
+# which slot: CCNG on a TRA as `ccng_codex_login` (TRA use case), the team on the
 # same VM as `assistant_team_codex_login`. One slot serves one consumer only,
 # because copies of a Codex login in concurrent use invalidate each other
 # (rotating refresh token).
@@ -39,7 +39,7 @@
   ansible.builtin.set_fact:
     assistant_team_cmdb: "{{ assistant_team_cmdb_data }}"
     assistant_team_used_slots: >-
-      {{ (assistant_team_vm_entries | selectattr('codex_login', 'defined') | map(attribute='codex_login') | list)
+      {{ (assistant_team_vm_entries | selectattr('ccng_codex_login', 'defined') | map(attribute='ccng_codex_login') | list)
          + (assistant_team_vm_entries | selectattr('assistant_team_codex_login', 'defined')
             | map(attribute='assistant_team_codex_login') | list) }}
   vars:
@@ -66,7 +66,7 @@
       - lookup('ansible.builtin.vars', 'codex_login_pool_' ~ assistant_team_codex_slot, default='') | length > 0
     fail_msg: >-
       {{ inventory_hostname }} has no entry in the AutoDeploy CMDB, a Codex login slot is assigned twice
-      (codex_login or assistant_team_codex_login), no slot in codex_login_slots is free, or the slot
+      (ccng_codex_login or assistant_team_codex_login), no slot in codex_login_slots is free, or the slot
       {{ assistant_team_codex_slot }} is empty in "AutoDeploy - Codex login pool" (attached to the job template?).
       Correct cmdb_state.yml or fill the slot.
     quiet: true
