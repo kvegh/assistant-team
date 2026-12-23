@@ -1,5 +1,19 @@
 # Design decisions history
 
+## 2.12.1: lifecycle test reads the YAML project config — 2026-12-22 CET
+
+Fix during the first TRA deployment (user direction 2026-12-22: "fix stuff
+along the way, the architecture is set"). The first "Deploy Assistant Team"
+run installed the team, but its functional test failed in
+`app/routing/validate_projects.py`: it read the default project config with
+`json.loads`. Since 2.10.0 `team create-project` writes that file as YAML, so
+the read failed with "Expecting value: line 1 column 1". Confirmed cause: the
+same test's version 1 check, which ran first, had asserted the YAML default.
+Change: read the file with `yaml.safe_load` (PyYAML is already required by
+`environment-config.py`). Only the test changes; the product is unchanged.
+Agent choice: `yaml.safe_load` in the test instead of importing the product's
+`read_config`, to keep the test small. Commit: see follow-up entry.
+
 ## 2.12.0: install onto a marked TRA VM with a cold resize; CCNG MCP entries — 2026-12-22 CET
 
 Implements the user decisions of 2026-12-22 (in chat; entry below and the

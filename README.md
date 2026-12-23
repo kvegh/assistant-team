@@ -14,7 +14,7 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.12.0 source (2026-12-22 CET)
+## Current state — 2.12.1 source (2026-12-22 CET)
 
 **Source 2.12.0** (TRA target): the assistant team installs onto a selected,
 newly deployed TRA VM. Deploying the use case creates only the AAP objects;
@@ -22,7 +22,9 @@ newly deployed TRA VM. Deploying the use case creates only the AAP objects;
 grows the TRA with the AutoDeploy job "Resize VM (cold)", installs the team
 and its MCP server, registers the MCP server for CCNG's Codex and Claude, and
 runs the functional test. See [Deploy](#deploy). Ansible syntax check and YAML
-parse passed; **not run on AAP yet**. The former team VM path (inventory
+parse passed. First AAP run of 2.12.0 on a TRA: install succeeded, the
+functional test failed on a stale JSON read of the YAML project config
+(fixed in 2.12.1, rerun pending). The former team VM path (inventory
 "Assistant Team", host `assistant-team`) is superseded; its AAP objects and
 the VM remain until a separate retirement decision.
 
@@ -55,6 +57,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 - 2.10.0 (source): YAML project config, marked team leader (`teamleader: true`), key `agent_profile`.
 - 2.11.0 (source): UBI 9 images with `ansible-core`, `ansible-lint`, `yamllint`, `ripgrep`; image revision in the tag; profiles on host Node.js 22 and Python 3.12.
 - 2.12.0 (source): install onto a marked TRA VM with a cold resize (`tra_vm_name`); use case deployment creates AAP objects only; MCP connection for CCNG's Codex and Claude.
+- 2.12.1: the lifecycle test reads the default project config as YAML (it was still read as JSON since 2.10.0).
 
 ### Open decisions and next steps (2026-12-22)
 

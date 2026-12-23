@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Opt-in disposable, dummy-harness project lifecycle checks; never provider calls."""
 import importlib.util,json,os,pathlib,selectors,shutil,socket,sqlite3,struct,subprocess,sys,time,uuid,pwd,tempfile,signal
+import yaml
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 ACCOUNT_HOME=ROOT.parent
 TEAM=ACCOUNT_HOME/'bin/team'
@@ -73,7 +74,8 @@ def main():
     assert db.execute('select count(*) from agents where removed_at IS NULL').fetchone()[0]==3
     assert db.execute('select count(*) from messages').fetchone()[0]==0
    assert (path/'assistant-prompt.md').is_file()
-   assert list(json.loads(config_path(name).read_text())['roles'])==DEFAULT_ROLES
+   # create-project writes YAML since 2.10.0.
+   assert list(yaml.safe_load(config_path(name).read_text())['roles'])==DEFAULT_ROLES
    for role in DEFAULT_ROLES[:4]:
     workspace=path/'profiles'/role/'workspace';text=next(workspace.glob('*.md')).read_text();assert '# Project: '+name in text;assert '# Role: observer' not in text
    refused=subprocess.run([TEAM,'create-project',name],env=ENV,capture_output=True,text=True);assert refused.returncode!=0
