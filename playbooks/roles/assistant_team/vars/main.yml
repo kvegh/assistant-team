@@ -40,7 +40,7 @@ assistant_team_versions:
 # Image revision: the tag is <CLI version>-<revision>, so a change of the
 # Containerfiles or the base image builds new images once. Raise it with every
 # such change; it must equal IMAGE_REVISION in connector-team.py.
-assistant_team_image_revision: r1
+assistant_team_image_revision: r2
 
 # Base of all harness images: UBI 9 (user decision 2026-12-22), pinned by the
 # digest of the 9.9 multi-architecture manifest list.

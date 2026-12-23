@@ -14,7 +14,7 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.12.2 source (2026-12-23 CET)
+## Current state — 2.12.3 source (2026-12-23 CET)
 
 **Source 2.12.0** (TRA target): the assistant team installs onto a selected,
 newly deployed TRA VM. Deploying the use case creates only the AAP objects;
@@ -26,14 +26,16 @@ parse passed. First AAP run of 2.12.0 on a TRA: install succeeded, the
 functional test failed on a stale JSON read of the YAML project config
 (fixed in 2.12.1). The second deploy run failed in the SELinux system role
 because interpreter discovery picked the Python 3.12 the role installs (fixed
-in 2.12.2, rerun pending). The former team VM path (inventory
+in 2.12.2). The third run failed in the native idle check: Node crashed in the
+Gemini image without its ICU data (fixed in 2.12.3, image revision r2; rerun
+pending). The former team VM path (inventory
 "Assistant Team", host `assistant-team`) is superseded; its AAP objects and
 the VM remain until a separate retirement decision.
 
 **Source 2.11.0** (images): the four harness images are built on UBI 9 with
 Red Hat packages and contain the workers' development tools (`ansible-core`,
 `ansible-lint`, `yamllint`) and `ripgrep` (EPEL 9); image tags carry an image
-revision (`<CLI version>-r1`). The login profiles use the host's Node.js 22
+revision (`<CLI version>-r2` since 2.12.3). The login profiles use the host's Node.js 22
 and Python 3.12 (RPMs); the portable Python download is gone. Python compile,
 YAML parse and Ansible syntax check passed; **no image has been built yet**
 (the first build on the target proves the subscription access of the rootless
@@ -61,6 +63,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 - 2.12.0 (source): install onto a marked TRA VM with a cold resize (`tra_vm_name`); use case deployment creates AAP objects only; MCP connection for CCNG's Codex and Claude.
 - 2.12.1: the lifecycle test reads the default project config as YAML (it was still read as JSON since 2.10.0).
 - 2.12.2: the install play pins the RHEL platform Python, so reruns work after the role installed Python 3.12.
+- 2.12.3: the Node.js harness images include `nodejs-full-i18n` (image revision r2); without it the Gemini CLI crashed at start.
 
 ### Open decisions and next steps (2026-12-22)
 

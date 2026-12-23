@@ -46,8 +46,8 @@ READERS = [role.name for role in TEAM if role.report]
 VERSIONS = {'claude':'2.1.292', 'codex':'0.160.1', 'gemini':'0.63.0', 'mistral':'2.26.0'}
 # Image revision: the deployment tags each harness image <CLI version>-<revision>
 # and raises the revision with every Containerfile or base image change (UBI 9
-# since r1). Must equal assistant_team_image_revision in the role's vars/main.yml.
-IMAGE_REVISION = 'r1'
+# since r1; r2 adds nodejs-full-i18n). Must equal assistant_team_image_revision in the role's vars/main.yml.
+IMAGE_REVISION = 'r2'
 def image_name(flavour):return 'localhost/assistant-connector-'+flavour+':'+VERSIONS[flavour]+'-'+IMAGE_REVISION
 # Memory limit per role container, in MiB (user decisions 2026-12-21): Codex
 # 0.160.1 was OOM-killed at 768m (~770 MB at start) and again at 1200m (~1.2 GB

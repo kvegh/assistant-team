@@ -8,12 +8,14 @@ ARG PACKAGE_VERSION
 # stream; ripgrep comes from EPEL 9 (not in RHEL). tmux: the team's wake path
 # and attach; python3 and procps-ng: the connector hooks and the Codex app
 # server's process inspection; ansible-core, ansible-lint, yamllint: the
-# workers' development tools. Change assistant_team_image_revision (and
+# workers' development tools. nodejs-full-i18n is a weak dependency of nodejs
+# that install_weak_deps=False drops; without its ICU data Intl.Segmenter
+# crashes Node (SIGSEGV), which kills the Gemini CLI at start. Change assistant_team_image_revision (and
 # IMAGE_REVISION in connector-team.py) whenever this file changes.
 RUN dnf -y module enable nodejs:22 \
     && dnf -y install --setopt=install_weak_deps=False --nodocs \
        --enablerepo=ansible-automation-platform-2.7-for-rhel-9-x86_64-rpms \
-       nodejs npm git-core tmux python3 procps-ng ansible-core ansible-lint yamllint \
+       nodejs nodejs-full-i18n npm git-core tmux python3 procps-ng ansible-core ansible-lint yamllint \
        https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm \
     && dnf -y install --setopt=install_weak_deps=False --nodocs ripgrep \
     && dnf clean all \

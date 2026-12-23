@@ -1,5 +1,24 @@
 # Design decisions history
 
+## 2.12.3: Node.js harness images include the full ICU data — 2026-12-23 CET
+
+Fix during the first TRA deployment (user direction 2026-12-22: "fix stuff
+along the way, the architecture is set"). The third "Deploy Assistant Team"
+run passed the lifecycle test but failed in the native idle check: the Gemini
+CLI (gemini-work, Vertex) exited with status 1 a few seconds after start.
+Confirmed cause: Node.js segfaults (SIGSEGV, core dumps of `node-22`) inside
+the harness image. The image installs packages with `install_weak_deps=False`,
+which drops `nodejs-full-i18n`, a weak dependency of `nodejs`. Without its ICU
+data `Intl.Segmenter` crashes Node; the Gemini CLI uses it when it draws its
+screen. The same CLI bundle runs on the host, which has the package.
+Authentication, model and limits are not the cause (same crash without
+Vertex settings, without limits and without SELinux labels).
+Change: `Containerfile.node` installs `nodejs-full-i18n`; the image revision
+goes from r1 to r2 (`vars/main.yml` and `connector-team.py`), so the next run
+builds new images. Agent choice: install the one missing package instead of
+allowing all weak dependencies, to keep the images small.
+Commit: see follow-up entry.
+
 ## 2.12.2: install play pins the platform Python — 2026-12-23 CET
 
 Fix during the first TRA deployment (user direction 2026-12-22: "fix stuff
