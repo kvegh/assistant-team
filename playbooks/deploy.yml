@@ -12,8 +12,10 @@
 #      AutoDeploy CMDB (tasks/codex_slot.yml, user decision 2026-12-23);
 #   3. stop CCNG, grow the VM by the team's size with the AutoDeploy job
 #      "Resize VM (cold)", wait for SSH, start CCNG again (tasks/tra.yml);
-#   4. install or converge the assistant team (its codex-work login from the
-#      chosen slot when none exists), its MCP server and the MCP connection of
+#   4. install or converge the assistant team: the GitHub SSH key and ~/vpfs
+#      copied from the CCNG account (Deploy TRA must have run first), the
+#      team (its codex-work login from the chosen slot when none exists), its
+#      MCP server and the MCP connection of
 #      CCNG's Codex and Claude (role assistant_team);
 #   5. functional test (functional-test.yml).
 #

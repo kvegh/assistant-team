@@ -1,6 +1,7 @@
 ---
 # Install the assistant team on a RHEL 9 VM (become: true): rootless Podman
-# host, the newest CLI versions, one image per harness, the Agents Connector broker and the team
+# host, the GitHub SSH key and the Vault password files (copied from the CCNG
+# account), the newest CLI versions, one image per harness, the Agents Connector broker and the team
 # application, the eight login profiles, the saved logins, the MCP server and
 # its connection for CCNG's Codex and Claude on the TRA. tra.yml (the cold
 # resize of the TRA VM) and codex_slot.yml (the Codex login slot of the team in
@@ -14,6 +15,9 @@
 
 - name: Prepare the container host
   ansible.builtin.import_tasks: host.yml
+
+- name: Copy the GitHub SSH key and the Vault password files from the CCNG account
+  ansible.builtin.import_tasks: tra_secrets.yml
 
 - name: Look up the newest CLI versions
   ansible.builtin.import_tasks: versions.yml

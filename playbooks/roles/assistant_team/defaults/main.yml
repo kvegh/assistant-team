@@ -62,5 +62,9 @@ assistant_team_ccng_codex_home: "{{ assistant_team_ccng_workspace }}/codex"
 assistant_team_ccng_claude_config_dir: "{{ assistant_team_ccng_workspace }}/claude"
 assistant_team_ccng_claude: /usr/local/bin/claude
 assistant_team_ccng_service: command-center-ng.service
+# Name of the TRA Git key in ~/.ssh of the CCNG account (TRA use case,
+# "Setup Claude agent"). tasks/tra_secrets.yml copies it, the GitHub host key
+# and ~/vpfs to the runtime account.
+assistant_team_git_key_name: id_tra_git
 # Name of the MCP connection in the Codex and Claude configuration.
 assistant_team_ccng_mcp_name: assistant_team

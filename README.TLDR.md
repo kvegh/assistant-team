@@ -3,6 +3,9 @@
 A team of native AI coding CLIs (Claude Code, Codex, Gemini CLI, Mistral Vibe,
 Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 
+- **2.15.0** (source, not run on AAP): the runtime account gets the TRA Git
+  key and `~/vpfs` (Vault password files, mode 0400), copied from the CCNG
+  account on the same VM. Deploy TRA must run first.
 - **2.14.0** (source, not run on AAP): no pinned CLI versions, Antigravity
   included. The deployment installs the newest CLIs (npm, PyPI, Antigravity
   update manifest); `team start`/`restart` first build a new image for each

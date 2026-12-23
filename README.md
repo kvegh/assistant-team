@@ -14,13 +14,20 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.14.0 source (2026-12-23 CET)
+## Current state — 2.15.0 source (2026-12-23 CET)
 
 **Operating state (user, 2026-12-23):** the only running assistant team is
 `devteam1` on `tra-dev-v57` (installed by "Deploy Assistant Team" on a TRA,
 with the MCP server). All other assistant teams on all hypervisors are
 stopped. The former team VM `assistant-team` on `ahvb` still exists; its
 retirement (and of its AAP objects) waits for a user decision.
+
+**Source 2.15.0** (GitHub key and Vault password files, user decision
+2026-12-23): the runtime account gets the TRA Git key, the GitHub host key
+and SSH routing, and the Vault password files in `~/vpfs` (mode `0400`).
+The deployment copies them on the VM from the CCNG account, where "Setup
+Claude agent" (use case `tra`) installed them. No repository holds a second
+copy. YAML parse and Ansible syntax check passed; not run on AAP yet.
 
 **Source 2.14.0** (newest CLIs, user decisions 2026-12-23): no CLI version
 is pinned any more, Antigravity included. The deployment installs the newest
@@ -96,6 +103,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 - 2.12.6: team configuration reference (`docs/team-config.md`).
 - 2.13.0 (source): codex-work login from the AutoDeploy Codex login pool (slot in the AutoDeploy CMDB); codex-priv no longer a default.
 - 2.14.0 (source): no pinned CLI versions; the deployment installs the newest CLIs and `team start` updates them (new image per release, previous image kept).
+- 2.15.0 (source): the runtime account gets the GitHub SSH key and `~/vpfs` (Vault password files, mode 0400), copied from the CCNG account on the same VM.
 
 ### Open decisions and next steps (2026-12-22)
 
@@ -467,7 +475,12 @@ Prerequisites:
 - enough free hypervisor memory for 12800 MiB more (the resize job checks it);
 - the Base credentials "AutoDeploy - CaC repository" (reads and writes the
   AutoDeploy CMDB) and "AutoDeploy - Codex login pool" with a filled, free
-  slot (since 2.13.0).
+  slot (since 2.13.0);
+- "Setup Claude agent" (workflow "Deploy TRA") completed for this TRA
+  (since 2.15.0): it installs the TRA Git key and `~/vpfs` for the CCNG
+  account, and this deployment copies them. Without them the deployment
+  fails at the copy step (after the resize) with a message that names the
+  missing files.
 
 Steps:
 
@@ -498,7 +511,13 @@ Steps:
       grown, size recorded in AutoDeploy Git), waits for SSH and starts CCNG
       again (`state: started`; the boot already starts an enabled CCNG). When
       the size already matches, CCNG is not touched;
-   5. installs or converges the assistant team, writes the codex-work login
+   5. copies the TRA Git key (`~/.ssh/id_tra_git`, mode `0600`), the
+      GitHub host key and the Vault password files (`~/vpfs/*`, mode `0400`)
+      from the CCNG account (`assistant_team_ccng_user`) to the runtime
+      account and routes GitHub SSH through the key
+      (`roles/assistant_team/tasks/tra_secrets.yml`; user decision
+      2026-12-23, one source for the secrets);
+      installs or converges the assistant team, writes the codex-work login
       from the pool slot when the profile has none, restores the saved logins
       (best effort), installs the MCP server and registers it for CCNG's
       Codex and Claude;
@@ -559,7 +578,9 @@ run and job template "Assistant Team - Functional Test".
   "Deploy Assistant Team".
 - Command (by hand): `ansible-playbook -i <inventory> -e tra_vm_name=<TRA> -e assistant_team_user=<account> playbooks/functional-test.yml`.
 - Expected: `team --help` lists the project commands; `team setup --list`
-  shows all eight profiles installed; `validate_projects.py` checks that a
+  shows all eight profiles installed; the runtime account authenticates to
+  GitHub over SSH and has Vault password files in `~/vpfs` with mode `0400`;
+  `validate_projects.py` checks that a
   broken config names its file and that a version 1 config is read with
   orchestrator as lead (without starting it), then creates two disposable
   projects with dummy harnesses — the default team and a custom roster with a

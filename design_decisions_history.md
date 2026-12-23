@@ -1,5 +1,38 @@
 # Design decisions history
 
+## 2.15.0: GitHub key and Vault password files for the runtime account — 2026-12-23 10:55 CET
+
+User decision (2026-12-23, verbatim): "the CCNG and the assistant team linux
+users both have to have the ssh key to access github, and they have to have
+the vault password files in ~/vpfs in chmod 400".
+
+Changes:
+- New `roles/assistant_team/tasks/tra_secrets.yml` (after the account is
+  created): copies the TRA Git key, `known_hosts_github` and every file in
+  `~/vpfs` from the CCNG account (`assistant_team_ccng_user`) on the same VM
+  to the runtime account (key files `0600`, Vault password files `0400`,
+  directories `0700`) and adds the same GitHub SSH routing block. It fails
+  with a clear message when the CCNG account has none yet.
+- Functional test: GitHub SSH authentication as the runtime account and the
+  `~/vpfs` file modes.
+- New default `assistant_team_git_key_name: id_tra_git`.
+
+Why: one source for the secrets. The TRA use case already installs the Git
+key and (since ai-dev-environment 0.5.0) `~/vpfs/cac` for the CCNG account;
+a copy on the VM avoids a second Vault copy of the key or the password in
+any repository. Dependency: "Deploy TRA" ("Setup Claude agent") before
+"Deploy Assistant Team".
+- Suggested by the coordinator, implemented as proposed. Agent choice: copy
+  every file in the CCNG account's `~/vpfs` (not only `cac`), so later vault
+  IDs need no change here; the check sits at the copy step, after the
+  resize, instead of a second early check.
+
+Verification: YAML parse; a local run of `tra_secrets.yml` against
+temporary directories (first run changed, second run unchanged, missing
+Vault file fails with the message). Full syntax check not possible locally
+(collections `ansible.controller` and others not installed). Not run on AAP.
+Implementation commit: pending (follow-up documentation commit).
+
 ## 2.14.0: newest CLIs, updated at team start — 2026-12-23 10:40 CET
 
 User decisions (2026-12-23, assistant-team chat):

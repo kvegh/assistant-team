@@ -6,20 +6,22 @@
 #   1. `team --help` answers with the project commands;
 #   2. `team setup --list` shows all eight login profiles installed (and,
 #      for information, which have saved credentials);
-#   3. validate_projects.py (application): disposable projects with dummy
+#   3. the runtime account authenticates to GitHub over SSH with the TRA
+#      Git key and has Vault password files in ~/vpfs with mode 0400;
+#   4. validate_projects.py (application): disposable projects with dummy
 #      harnesses: the default team and a custom roster with a hidden worker
 #      are created, started (one container per role), exchange broker
 #      messages, write the operator reports, are stopped and destroyed; a
 #      version 1 project config is read without starting it; existing
 #      projects and containers are left alone;
-#   4. validate_native_idle.py (application): one disposable project with
+#   5. validate_native_idle.py (application): one disposable project with
 #      one role per vendor that has saved credentials starts the REAL CLIs
 #      with the normal limits and launch flags, sends no prompt, and checks
 #      after 150 s that every native CLI still runs (catches start-up
 #      crashes such as an OOM kill). Vendors without credentials are skipped
 #      with a message. About 3 minutes; set
 #      assistant_team_test_native_idle=false to skip it.
-#   5. MCP smoke test (last plays, ansible.mcp from the automation node over
+#   6. MCP smoke test (last plays, ansible.mcp from the automation node over
 #      the internal network): TLS, token, tool list, status and last 5
 #      messages of each running project, send refusal; skipped without token.
 # Fails on the first step that does not hold.
@@ -79,6 +81,27 @@
             that: test_profiles.stdout_lines | select('search', '[|] installed [|]') | list | length == 8
             fail_msg: "{{ test_profiles.stdout_lines }}"
             success_msg: "{{ test_profiles.stdout_lines }}"
+
+        # GitHub answers an authenticated SSH test with exit code 1 and a greeting.
+        - name: The runtime account authenticates to GitHub with the TRA Git key
+          ansible.builtin.command:
+            argv: [ssh, -T, git@github.com]
+          register: test_github
+          changed_when: false
+          failed_when: test_github.stderr is not search('successfully authenticated')
+
+        - name: Find the Vault password files of the runtime account
+          ansible.builtin.find:
+            paths: "{{ ansible_facts.getent_passwd[assistant_team_user][4] }}/vpfs"
+          register: test_vpfs
+
+        - name: The runtime account has Vault password files with mode 0400
+          ansible.builtin.assert:
+            that:
+              - test_vpfs.matched > 0
+              - test_vpfs.files | rejectattr('mode', 'equalto', '0400') | list | length == 0
+            fail_msg: "{{ test_vpfs.files | map(attribute='path') | list }} (none, or not mode 0400)"
+            quiet: true
 
         - name: Two disposable projects run through their lifecycle (dummy harnesses, no model calls)
           ansible.builtin.command:
