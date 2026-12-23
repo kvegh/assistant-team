@@ -17,7 +17,7 @@ without a source restriction, because TLS and the bearer token protect the
 server and the user decision names the internal network as client path; a
 source rule would need a new private address variable. Removal: "Retire TRA"
 removes the VM; there is still no removal of the team alone (open gap).
-Commit: see follow-up entry.
+Commit: 29ce7e4.
 
 ## 2.12.4: team destroy removes read-only directories — 2026-12-23 CET
 
