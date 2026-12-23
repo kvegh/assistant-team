@@ -1,0 +1,102 @@
+---
+# Choose the Codex login of the team's codex-work profile from the AutoDeploy
+# credential "AutoDeploy - Codex login pool" (playbooks/deploy.yml, user
+# decision 2026-12-23). The AutoDeploy CMDB (cmdb_state.yml) records who uses
+# which slot: CCNG on a TRA as `codex_login` (TRA use case), the team on the
+# same VM as `assistant_team_codex_login`. One slot serves one consumer only,
+# because copies of a Codex login in concurrent use invalidate each other
+# (rotating refresh token).
+#
+# The team keeps the slot in its TRA entry. Without one it takes the first
+# slot of codex_login_slots that no VM uses under either key and writes it to
+# the CMDB. Same rule as playbooks/tasks/codex-login-assign.yml of the TRA use
+# case (ai-dev-environment).
+#
+# Inputs: cac_repository, cac_repository_ref (job template),
+# counter_git_username, counter_git_token (credential "AutoDeploy - CaC
+# repository"), vm_hypervisor (inventory entry of the TRA), codex_login_slots,
+# cmdb_state_path, cmdb_file_comment (AutoDeploy group_vars/all),
+# codex_login_pool_<slot> (credential "AutoDeploy - Codex login pool").
+# Output: the fact assistant_team_codex_slot on the TRA host.
+
+# The GitHub contents API has no module (README.md, "Gaps and raw steps").
+# The read returns the blob SHA that the write below needs.
+- name: Read the AutoDeploy CMDB and its blob SHA
+  ansible.builtin.uri:
+    url: "{{ assistant_team_cmdb_url }}?ref={{ cac_repository_ref }}"
+    url_username: "{{ counter_git_username }}"
+    url_password: "{{ counter_git_token }}"
+    force_basic_auth: true
+    unredirected_headers: [Authorization]
+    timeout: 30
+  register: assistant_team_cmdb_file
+  delegate_to: localhost
+  become: false
+  # Credential "AutoDeploy - CaC repository" (token).
+  no_log: "{{ assistant_team_no_log | default(false) }}"
+
+- name: Collect the slots that VMs already use under either key
+  ansible.builtin.set_fact:
+    assistant_team_cmdb: "{{ assistant_team_cmdb_data }}"
+    assistant_team_used_slots: >-
+      {{ (assistant_team_vm_entries | selectattr('codex_login', 'defined') | map(attribute='codex_login') | list)
+         + (assistant_team_vm_entries | selectattr('assistant_team_codex_login', 'defined')
+            | map(attribute='assistant_team_codex_login') | list) }}
+  vars:
+    assistant_team_cmdb_data: "{{ assistant_team_cmdb_file.json.content | b64decode | from_yaml }}"
+    assistant_team_vm_entries: >-
+      {{ assistant_team_cmdb_data.hypervisors.values() | map(attribute='vms') | map('dict2items') | flatten
+         | map(attribute='value') | list }}
+
+- name: Keep the team's slot, else take the first free slot
+  ansible.builtin.set_fact:
+    assistant_team_current_slot: "{{ assistant_team_cmdb_vm.assistant_team_codex_login | default('') }}"
+    assistant_team_codex_slot: >-
+      {{ assistant_team_cmdb_vm.assistant_team_codex_login
+         | default(codex_login_slots | difference(assistant_team_used_slots) | first | default('')) }}
+  vars:
+    assistant_team_cmdb_vm: "{{ assistant_team_cmdb.hypervisors[vm_hypervisor].vms[inventory_hostname] | default({}) }}"
+
+- name: Require a CMDB entry for the TRA and one unique, available Codex login slot
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname in assistant_team_cmdb.hypervisors[vm_hypervisor].vms
+      - assistant_team_used_slots | length == assistant_team_used_slots | unique | length
+      - assistant_team_codex_slot | length > 0
+      - lookup('ansible.builtin.vars', 'codex_login_pool_' ~ assistant_team_codex_slot, default='') | length > 0
+    fail_msg: >-
+      {{ inventory_hostname }} has no entry in the AutoDeploy CMDB, a Codex login slot is assigned twice
+      (codex_login or assistant_team_codex_login), no slot in codex_login_slots is free, or the slot
+      {{ assistant_team_codex_slot }} is empty in "AutoDeploy - Codex login pool" (attached to the job template?).
+      Correct cmdb_state.yml or fill the slot.
+    quiet: true
+
+# Writes only when the team has no slot yet, so a repeat run finds its slot
+# and writes nothing. The blob SHA makes a concurrent CMDB change fail
+# instead of being overwritten (pattern of the AutoDeploy use-case deployer);
+# a failed write leaves the CMDB unchanged and a rerun reads it again.
+- name: Save the team's new slot assignment
+  ansible.builtin.uri:
+    url: "{{ assistant_team_cmdb_url }}"
+    method: PUT
+    url_username: "{{ counter_git_username }}"
+    url_password: "{{ counter_git_token }}"
+    force_basic_auth: true
+    unredirected_headers: [Authorization]
+    timeout: 30
+    body_format: json
+    body:
+      message: "Assign Codex login {{ assistant_team_codex_slot }} to the assistant team on {{ inventory_hostname }}"
+      branch: "{{ cac_repository_ref }}"
+      sha: "{{ assistant_team_cmdb_file.json.sha }}"
+      content: "{{ (cmdb_file_comment ~ (assistant_team_desired_cmdb | to_nice_yaml(indent=2))) | b64encode }}"
+  vars:
+    assistant_team_desired_cmdb: >-
+      {{ assistant_team_cmdb | combine({'hypervisors': {vm_hypervisor: {'vms': {inventory_hostname:
+           {'assistant_team_codex_login': assistant_team_codex_slot}}}}}, recursive=true) }}
+  when: assistant_team_current_slot != assistant_team_codex_slot
+  changed_when: true
+  delegate_to: localhost
+  become: false
+  # Credential "AutoDeploy - CaC repository" (token).
+  no_log: "{{ assistant_team_no_log | default(false) }}"

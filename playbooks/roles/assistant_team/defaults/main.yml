@@ -26,6 +26,16 @@ assistant_team_user: ac-agents
 # missing ones are reported, never fatal. Empty: nothing to restore.
 assistant_team_logins: []
 
+# Content of codex-work/.codex/auth.json from the AutoDeploy credential
+# "AutoDeploy - Codex login pool" (deploy.yml selects the slot). Written only
+# when the profile has no login yet. Empty: not written.
+assistant_team_codex_work_login: ""
+
+# GitHub contents API address of the AutoDeploy CMDB, which records the
+# team's Codex login slot (tasks/codex_slot.yml). cac_repository comes from
+# the job template, cmdb_state_path from the AutoDeploy inventory.
+assistant_team_cmdb_url: "https://api.github.com/repos/{{ cac_repository }}/contents/{{ cmdb_state_path }}"
+
 # Google Cloud CLI in claude-work and gemini-work: the Vertex login (Google
 # application default credentials) needs it.
 assistant_team_gcloud: true

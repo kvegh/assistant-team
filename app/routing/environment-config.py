@@ -31,7 +31,9 @@ DEFAULT_TEAM = {'teamleader':{'agent_profile':'claude-work','teamleader':True},'
 # give old projects new capabilities nobody asked for.
 V1_ROLES = ['orchestrator','builder','investigator','challenger','summarizer','observer','private-connector','corporate-connector']
 V1_SKIPPED = ['private-connector','corporate-connector']
-V1_DEFAULTS = dict(zip(V1_ROLES, ['claude-work','codex-priv','claude-work','gemini-work','claude-work','claude-work','claude-priv','claude-work']))
+# The builder uses codex-work: codex-priv is no longer used (user decision
+# 2026-12-23; the profile stays installed).
+V1_DEFAULTS = dict(zip(V1_ROLES, ['claude-work','codex-work','claude-work','gemini-work','claude-work','claude-work','claude-priv','claude-work']))
 # One configured role; profile is None only for an unassigned version 1 role.
 Role = collections.namedtuple('Role','name profile visible report lead')
 

@@ -35,6 +35,21 @@
           Restoring the saved logins failed (details hidden: they carry credentials).
           Log in with ./login in each profile directory.
 
+# codex-work login from the AutoDeploy Codex login pool (deploy.yml chooses
+# the slot, tasks/codex_slot.yml). Codex rotates its refresh token inside
+# auth.json, so after the first use the pool copy is older than the file:
+# write it only when no login exists, never overwrite.
+- name: Restore the codex-work login from the Codex login pool
+  ansible.builtin.copy:
+    content: "{{ assistant_team_codex_work_login }}"
+    dest: "{{ assistant_team_models }}/codex-work/.codex/auth.json"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
+    force: false
+  when: assistant_team_codex_work_login | length > 0
+  no_log: "{{ assistant_team_no_log | default(false) }}"
+
 - name: Check which profiles have a login
   ansible.builtin.stat:
     path: "{{ assistant_team_models }}/{{ item.name }}/{{ item.login_file }}"

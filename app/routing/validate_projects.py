@@ -107,7 +107,7 @@ for role in c.ALL:
    shutil.copy2(ROOT/'routing'/helper,sandbox/'agent-connector/routing'/helper)
   (sandbox/'conf/environment.conf').write_text(json.dumps({'version':1,'profiles':{v+'-'+a:{'enabled':True} for v in ['claude','gemini','codex','mistral'] for a in ['work','priv']}}))
   p=sandbox/'projects/sample';(p/'profiles').mkdir(parents=True);(p/'initialized').touch()
-  (p/'project.sample.config').write_text(json.dumps({'version':2,'project':'sample','roles':{'lead':'claude-work','builder':'codex-priv'}}))
+  (p/'project.sample.config').write_text(json.dumps({'version':2,'project':'sample','roles':{'lead':'claude-work','builder':'codex-work'}}))
   result=subprocess.run(['python3',sandbox/'agent-connector/routing/project-team.py','start','sample'],env=ENV,capture_output=True,text=True)
   assert result.returncode!=0 and 'Authentication required before starting ANY' in result.stderr
   run(['systemctl','--user','daemon-reload'])

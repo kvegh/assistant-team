@@ -73,7 +73,9 @@ The short form is the same as a mapping with only `agent_profile`. The key
 **Profiles**: `claude-work`, `claude-priv`, `codex-work`, `codex-priv`,
 `gemini-work`, `gemini-priv`, `mistral-work`, `mistral-priv`. The profile must
 be enabled in `conf/environment.conf` (`team setup`). Two roles that use the
-same rotating account login (Codex) can invalidate each other's copy.
+same rotating account login (Codex) can invalidate each other's copy. The
+deployment fills only codex-work for Codex (from the AutoDeploy Codex login
+pool); codex-priv stays installed but is not used (user decision 2026-12-23).
 
 ## Team leader
 

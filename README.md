@@ -14,7 +14,17 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.12.5 source (2026-12-23 CET)
+## Current state — 2.13.0 source (2026-12-23 CET)
+
+**Source 2.13.0** (Codex login from the pool, user decisions 2026-12-23):
+the team's codex-work profile gets its login from the AutoDeploy credential
+"AutoDeploy - Codex login pool". The AutoDeploy CMDB records the team's slot
+as `assistant_team_codex_login` in the TRA entry; see
+[Codex login from the pool](#codex-login-from-the-pool). codex-priv is no
+longer used: the version 1 builder default and the test sample use
+codex-work; the profile itself stays installed. The private CaC sets the
+Claude models to `claude-opus-5-5`. Ansible syntax check, Python compile and
+a local evaluation of the slot rule passed; not run on AAP.
 
 **Source 2.12.0** (TRA target): the assistant team installs onto a selected,
 newly deployed TRA VM. Deploying the use case creates only the AAP objects;
@@ -68,6 +78,8 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 - 2.12.3: the Node.js harness images include `nodejs-full-i18n` (image revision r2); without it the Gemini CLI crashed at start.
 - 2.12.4: `team destroy` also removes the read-only plugin directories of Mistral Vibe.
 - 2.12.5: the role opens the MCP port in the TRA's firewalld.
+- 2.12.6: team configuration reference (`docs/team-config.md`).
+- 2.13.0 (source): codex-work login from the AutoDeploy Codex login pool (slot in the AutoDeploy CMDB); codex-priv no longer a default.
 
 ### Open decisions and next steps (2026-12-22)
 
@@ -366,7 +378,10 @@ Prerequisites:
 - a TRA deployed with "Deploy TRA" (use case `tra`) **after** AutoDeploy
   introduced the marker: its inventory entry has
   `vm_assistant_team_allowed: true`. Older TRAs do not qualify;
-- enough free hypervisor memory for 12800 MiB more (the resize job checks it).
+- enough free hypervisor memory for 12800 MiB more (the resize job checks it);
+- the Base credentials "AutoDeploy - CaC repository" (reads and writes the
+  AutoDeploy CMDB) and "AutoDeploy - Codex login pool" with a filled, free
+  slot (since 2.13.0).
 
 Steps:
 
@@ -380,30 +395,35 @@ Steps:
    `tra-dev-v57`). `playbooks/deploy.yml`:
    1. requires a name `tra-<flavour>-vNN` that exists in the inventory "AutoDeploy" and
       carries the marker;
-   2. plans the size: the TRA's own size from its inventory entry (`vm`:
+   2. reads or assigns the team's Codex login slot in the AutoDeploy CMDB
+      ([Codex login from the pool](#codex-login-from-the-pool)); this runs
+      before the resize, so a missing slot fails without stopping CCNG;
+   3. plans the size: the TRA's own size from its inventory entry (`vm`:
       `vcpus`, `memory_mib`, `disk_size`) plus `assistant_team_vm_size` in
       `roles/assistant_team/vars/main.yml` (4 vCPUs, 12800 MiB, 40G). A dev or
       aiops TRA (2, 8192, 20G) becomes 6 vCPUs, 20992 MiB, 60G. The first run
       stores this target in `/etc/assistant-team-vm-size.json` on the VM;
       later runs reuse it, because the inventory entry then holds the grown
       size;
-   3. when the inventory entry differs from the target: stops CCNG cleanly
+   4. when the inventory entry differs from the target: stops CCNG cleanly
       (system unit `command-center-ng.service`, `User=ccng`), launches
       "Resize VM (cold)" through the AAP API (`ansible.controller.job_launch`)
       and waits for its success (shutdown, grow, start, root file system
       grown, size recorded in AutoDeploy Git), waits for SSH and starts CCNG
       again (`state: started`; the boot already starts an enabled CCNG). When
       the size already matches, CCNG is not touched;
-   4. installs or converges the assistant team, restores the saved logins
+   5. installs or converges the assistant team, writes the codex-work login
+      from the pool slot when the profile has none, restores the saved logins
       (best effort), installs the MCP server and registers it for CCNG's
       Codex and Claude;
-   5. runs the functional test. The job log ends with the login report per
+   6. runs the functional test. The job log ends with the login report per
       profile, then the test result.
 
 Rerun "Deploy Assistant Team" with the same TRA to converge the installation;
 it does not resize again. The job uses the Base credentials
-"AutoDeploy - Hypervisor SSH" (automation account on AutoDeploy VMs) and
-"AutoDeploy - AAP API" (launches the resize job); a separate use case
+"AutoDeploy - Hypervisor SSH" (automation account on AutoDeploy VMs),
+"AutoDeploy - AAP API" (launches the resize job), "AutoDeploy - CaC
+repository" (CMDB) and "AutoDeploy - Codex login pool"; a separate use case
 repository cannot read AutoDeploy's shared Vault values, so no copy of these
 keys exists here.
 
@@ -434,7 +454,7 @@ As the runtime account on the VM (`sudo -iu ac-agents`; `team` is
    `~/ac-agents/projects/demo/project.demo.config` (with a matching
    `[Role: Name]` section each); write the goal under `[Project]` in
    `~/ac-agents/projects/demo/assistant-prompt.md`. The default team uses
-   codex-work, which has no saved login on v49 yet.
+   codex-work, whose login comes from the AutoDeploy Codex login pool.
 3. `team start demo`, `team attach demo teamleader` (Ctrl-B D detaches),
    `team watch -f demo` for the discussion (each message has a colored
    header and closing line with the send time (Austrian time, CET/CEST)
@@ -479,7 +499,10 @@ deployer; objects only):
   Test": inventory "AutoDeploy", survey `tra_vm_name`, extra variables
   `assistant_team_user`, `assistant_team_vertex_settings` (region and models)
   and `assistant_team_gcloud` (before 2.12.0 these were group variables of
-  the inventory "Assistant Team");
+  the inventory "Assistant Team"), `cac_repository` and `cac_repository_ref`
+  (AutoDeploy CaC with the CMDB, filled by the deployer); credentials
+  "AutoDeploy - CaC repository" and "AutoDeploy - Codex login pool" (Base,
+  since 2.13.0);
 - credential "Assistant Team inputs" (custom type, extra variables):
   `assistant_team_vertex_project`, `assistant_team_saved_logins` and the MCP
   inputs, filled from `env_variables.yml` (inline vault, vault ID cac).
@@ -507,7 +530,6 @@ encrypt the list into `env_variables.yml` of the private repository:
              claude-priv/.claude/.credentials.json claude-priv/.claude/.claude.json \
              gemini-work/.config/gcloud/application_default_credentials.json \
              gemini-priv/.gemini/antigravity-cli/antigravity-oauth-token \
-             codex-priv/.codex/auth.json codex-work/.codex/auth.json \
              mistral-priv/.vibe/.env mistral-work/.vibe/.env; do
       [ -f "$f" ] && printf -- '- path: %s\n  content: %s\n' "$f" "$(base64 -w0 "$f")"
     done > /dev/shm/logins.yml
@@ -517,13 +539,47 @@ encrypt the list into `env_variables.yml` of the private repository:
     # replace the value in env_variables.yml, delete both plaintext copies,
     # then rerun the deployer so the credential gets the new value
 
-A saved login is not proof of model access (tokens expire).
+A saved login is not proof of model access (tokens expire). Codex logins
+are not saved logins (since 2.13.0): codex-work comes from the pool (below),
+codex-priv is not used.
+
+### Codex login from the pool
+
+Since 2.13.0 (user decisions 2026-12-23). The AutoDeploy credential
+"AutoDeploy - Codex login pool" holds codex-work (work account) logins in the
+slots `codex_auth_1` … `codex_auth_3` and injects them as
+`codex_login_pool_codex_auth_<n>`. All slots in `codex_login_slots`
+(AutoDeploy inventory) are assignable. The AutoDeploy CMDB (`cmdb_state.yml`)
+records the consumer of each slot: CCNG on a TRA as `codex_login` (TRA use
+case), the assistant team on that TRA as `assistant_team_codex_login`. One
+slot serves one consumer only: copies of a Codex login in concurrent use
+invalidate each other (rotating refresh token).
+
+`roles/assistant_team/tasks/codex_slot.yml` (play "Choose the Codex login
+slot of the team"):
+- reads the CMDB and its blob SHA through the GitHub contents API;
+- keeps the TRA entry's `assistant_team_codex_login`; without one it takes
+  the first slot of `codex_login_slots` that no VM uses under either key and
+  writes the key into the CMDB (commit with the blob SHA, so a concurrent
+  change fails instead of being overwritten);
+- fails when the TRA has no CMDB entry, a slot is used twice, no slot is
+  free or the chosen slot is empty.
+
+The role then writes the slot's login to
+`model-environments/codex-work/.codex/auth.json` (mode 0600) **only when the
+file does not exist**. Codex refreshes the file itself, so a pool copy never
+replaces a newer login. To give the team a new login: delete that file on the
+VM (or change the slot in the CMDB and delete it), then rerun "Deploy
+Assistant Team". Retiring the TRA removes its CMDB entry and so frees the slot.
 
 ## Gaps and raw steps
 
 - No module copies files out of an image: `shell` with `podman run … tar | tar`
   (keeps ownership and SELinux labels of the home).
 - No module enables lingering: `loginctl` (with `creates`).
+- No module reads or writes a file in a private GitHub repository: the
+  AutoDeploy CMDB is read and written with `ansible.builtin.uri` (GitHub
+  contents API, blob SHA), as in the TRA use case.
 - No module refreshes the RHEL trust store: `update-ca-trust extract`
   (handler, only after the MCP trust anchor changes).
 - No module manages Claude's user-scope MCP list: `claude mcp remove` /

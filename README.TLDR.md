@@ -3,6 +3,11 @@
 A team of native AI coding CLIs (Claude Code, Codex, Gemini CLI, Mistral Vibe,
 Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 
+- **2.13.0** (source, not run on AAP): the codex-work login comes from the
+  AutoDeploy credential "AutoDeploy - Codex login pool"; the team's slot is
+  `assistant_team_codex_login` in the TRA's AutoDeploy CMDB entry (assigned
+  on first run, written only when the profile has no login). codex-priv is no
+  longer used. Claude models: `claude-opus-5-5` (private CaC).
 - **2.12.0** (source, not run on AAP): installs onto a selected, newly
   deployed TRA VM with the marker `vm_assistant_team_allowed`. Deploying the
   use case creates only the AAP objects; "Deploy Assistant Team" (survey
@@ -48,7 +53,8 @@ Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 - **Secrets**: saved logins, the Vertex project and the MCP inputs reach the
   job through the credential "Assistant Team inputs"; SSH uses the Base
   credential "AutoDeploy - Hypervisor SSH", the resize launch
-  "AutoDeploy - AAP API".
+  "AutoDeploy - AAP API", the CMDB "AutoDeploy - CaC repository", the
+  codex-work login "AutoDeploy - Codex login pool".
 - **Status**: 2.6.0 runs on v49; team `devteam1` (8 custom roles) works.
   Model access is verified only through real team runs.
 - **Open decisions**: Git worktrees,

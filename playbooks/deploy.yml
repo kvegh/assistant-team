@@ -8,26 +8,31 @@
 #   1. require a TRA name tra-<flavour>-vNN that exists in the inventory and
 #      carries the AutoDeploy marker vm_assistant_team_allowed (Define new VM
 #      writes it for new TRA guests only);
-#   2. stop CCNG, grow the VM by the team's size with the AutoDeploy job
+#   2. choose the Codex login slot of the team's codex-work profile in the
+#      AutoDeploy CMDB (tasks/codex_slot.yml, user decision 2026-12-23);
+#   3. stop CCNG, grow the VM by the team's size with the AutoDeploy job
 #      "Resize VM (cold)", wait for SSH, start CCNG again (tasks/tra.yml);
-#   3. install or converge the assistant team, its MCP server and the MCP
-#      connection of CCNG's Codex and Claude (role assistant_team);
-#   4. functional test (functional-test.yml).
+#   4. install or converge the assistant team (its codex-work login from the
+#      chosen slot when none exists), its MCP server and the MCP connection of
+#      CCNG's Codex and Claude (role assistant_team);
+#   5. functional test (functional-test.yml).
 #
 # Inputs:
 # - survey: tra_vm_name (exact AutoDeploy inventory name);
 # - job template extra variables (private CaC): assistant_team_user,
 #   assistant_team_vertex_settings (the Vertex settings without the project),
-#   assistant_team_gcloud;
+#   assistant_team_gcloud, cac_repository, cac_repository_ref (AutoDeploy CaC);
 # - credential "Assistant Team inputs" (extra variables, secret):
 #   assistant_team_vertex_project, assistant_team_saved_logins (YAML list of
 #   {path, content}; an empty value restores nothing) and the MCP inputs;
-# - credential "AutoDeploy - Hypervisor SSH" (automation account on the VM)
-#   and "AutoDeploy - AAP API" (launches "Resize VM (cold)").
+# - credential "AutoDeploy - Hypervisor SSH" (automation account on the VM),
+#   "AutoDeploy - AAP API" (launches "Resize VM (cold)"), "AutoDeploy - CaC
+#   repository" (reads and writes the CMDB) and "AutoDeploy - Codex login
+#   pool" (codex_login_pool_codex_auth_<n>).
 #
-# Rerunnable: the resize target of the first run is reused, so a repeat run
-# does not grow the VM again or stop CCNG; the installation converges; the
-# functional test uses its own disposable projects.
+# Rerunnable: the team keeps its Codex slot; the resize target of the first
+# run is reused, so a repeat run does not grow the VM again or stop CCNG; the
+# installation converges; the functional test uses its own disposable projects.
 
 - name: Require a marked TRA VM
   hosts: localhost
@@ -48,6 +53,18 @@
           Set tra_vm_name to one AutoDeploy inventory host named tra-<flavour>-vNN whose entry has
           vm_assistant_team_allowed: true (a TRA defined after the marker was introduced) and a disk_size.
         quiet: true
+
+# Before the resize, so a missing slot fails without stopping CCNG. Every
+# task runs on the execution node (delegate_to or facts only).
+- name: Choose the Codex login slot of the team
+  hosts: "{{ tra_vm_name }}"
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Read or assign the slot in the AutoDeploy CMDB
+      ansible.builtin.import_role:
+        name: assistant_team
+        tasks_from: codex_slot.yml
 
 - name: Grow the TRA VM for the assistant team
   hosts: "{{ tra_vm_name }}"
@@ -75,6 +92,9 @@
       # settings are plain job template variables.
       assistant_team_vertex: "{{ assistant_team_vertex_settings | combine({'project': assistant_team_vertex_project}) }}"
       assistant_team_logins: "{{ assistant_team_saved_logins | default('[]', true) | string | from_yaml }}"
+      # Injected by the credential "AutoDeploy - Codex login pool"; the slot
+      # comes from the play "Choose the Codex login slot of the team".
+      assistant_team_codex_work_login: "{{ lookup('ansible.builtin.vars', 'codex_login_pool_' ~ assistant_team_codex_slot) }}"
 
 - name: Run the functional test
   ansible.builtin.import_playbook: functional-test.yml

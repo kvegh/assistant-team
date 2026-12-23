@@ -1,5 +1,56 @@
 # Design decisions history
 
+## 2.13.0: codex-work login from the AutoDeploy Codex login pool — 2026-12-23 CET
+
+User decisions (2026-12-23, assistant-team chat):
+- The credential "AutoDeploy - Codex login pool" holds codex-work (work
+  account) logins; all three slots are freely assignable. The AutoDeploy CMDB
+  records which consumer uses which slot: CCNG on a TRA as `codex_login`, the
+  assistant team as `assistant_team_codex_login` in the TRA's VM entry.
+- codex-priv is not used anymore, not even as a workaround.
+- The team's Claude roles use Opus 5.5 (private CaC: `claude-opus-5-5`).
+
+Changes:
+- New `roles/assistant_team/tasks/codex_slot.yml`, run by a new play of
+  `deploy.yml` before the resize: reads the CMDB with its blob SHA (GitHub
+  contents API, credential "AutoDeploy - CaC repository"), keeps the team's
+  slot or takes the first slot of `codex_login_slots` that no VM uses under
+  either key, writes `assistant_team_codex_login` with the blob SHA (only for
+  a new slot), and fails on a missing CMDB entry, a doubly used, missing or
+  empty slot. Same rule as the TRA use case (ai-dev-environment 0.4.0, which
+  now also counts the new key).
+- `tasks/logins.yml` writes the slot's login to
+  `codex-work/.codex/auth.json` only when the file does not exist (rotating
+  refresh token; never overwrite a newer copy), mode 0600, `no_log` switch.
+- codex-priv: the version 1 builder default (`V1_DEFAULTS`) and the
+  `validate_projects.py` sample use codex-work; the manual saved-login
+  refresh loop no longer collects Codex files. The eight profiles stay
+  installed; removing codex-priv as a profile would change the profile set
+  of the application, its config validation and the images, a larger separate
+  change.
+- Docs: README (Deploy, Configuration, Codex login from the pool, gaps),
+  README.TLDR, `docs/team-config.md`.
+
+Agent choices:
+- The CMDB is read with one contents API call (content and blob SHA), not
+  with the archive download of the TRA's `tasks/autodeploy-cac.yml`: the
+  write needs the SHA anyway, and the CMDB is plain, so the job needs no
+  AutoDeploy vault credential.
+- The slot play runs before the resize, so a missing slot fails without
+  stopping CCNG.
+- The legacy fallbacks that name codex-priv for old role configs without an
+  `auth_directory` (`project-team.py`, `connector-team.py`,
+  `login-result.py`, `unarchive-project.py`) stay: they describe where the
+  state of existing old configs lives, not a default for new work.
+- A version 1 project whose builder ran on codex-priv now gets codex-work and
+  does not carry over the codex-priv state (consequence of the decision).
+
+Verification: Python compile, YAML parse, Ansible syntax check of
+`deploy.yml` (stubbed collections), local evaluation of the slot rule with the
+current CMDB and two altered copies (kept slot, new slot, double use).
+Not run: AAP job, CMDB write, functional test.
+Implementation commit: pending (recorded in a follow-up commit).
+
 ## Team configuration reference (2.12.6) — 2026-12-23 CET
 
 The user asked where the new team config format is documented. It was only in

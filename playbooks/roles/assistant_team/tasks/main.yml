@@ -3,7 +3,8 @@
 # host, one image per harness, the Agents Connector broker and the team
 # application, the eight login profiles, the saved logins, the MCP server and
 # its connection for CCNG's Codex and Claude on the TRA. tra.yml (the cold
-# resize of the TRA VM) runs separately, from the first play of deploy.yml.
+# resize of the TRA VM) and codex_slot.yml (the Codex login slot of the team in
+# the AutoDeploy CMDB) run separately, from earlier plays of deploy.yml.
 
 # Absolute now: included roles (selinux) evaluate their variables in their own
 # role_path.
