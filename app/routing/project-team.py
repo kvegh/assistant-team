@@ -30,8 +30,8 @@ Projects:
   preflight NAME                     Validate enabled role assignments and saved authentication.
   refresh-observer NAME              Update the private observer's discussion snapshot.
   rename-project OLD NEW             Stop OLD, rename identity/config; preserve enablement, leave stopped.
-  restart NAME                       Check authentication and restart this project's team.
-  start NAME                         Check authentication and start this project's team.
+  restart NAME                       Check authentication, update the CLIs and restart this project's team.
+  start NAME                         Check authentication, update the CLIs and start this project's team.
   status NAME                        Show target/role states, work/priv profiles and configured models.
   stop NAME                          Stop this project's target and services.
   stop-containers NAME               Stop only this project's role containers.
@@ -43,6 +43,8 @@ ROLE: a role of projects/NAME/project.NAME.config (YAML, "roles": name -> agent_
       A role marked "teamleader: true" leads; summarizer and observer are hidden report roles.
       Change roles only while the project is stopped.
 Account profile listing uses setup --list; project listing uses --list.
+CLI updates: start/restart build images for newer CLI releases first; a failed update
+            warns and keeps the recorded version. ASSISTANT_TEAM_NO_UPDATE=1 skips it.
 Archive: always NAME-ddmmyyhhmm (local 24-hour time); collisions fail before stopping.
 An existing exact-name archive requires team rename-project OLD NEW first.
 '''
@@ -309,6 +311,18 @@ def required_auth(name):
     prompt=project_path(name)/'assistant-prompt.md'
     core.prompt_sections(prompt.read_text(),core.ALL,prompt)
     return core
+
+def update_clis(core):
+    """Newest CLIs for the roles of this project before they start (user decision
+    2026-12-23). ASSISTANT_TEAM_NO_UPDATE=1 skips it (tests use the deployed images)."""
+    if os.environ.get('ASSISTANT_TEAM_NO_UPDATE')=='1':return
+    names=set()
+    for role in core.ALL:
+        cfg=json.loads((core.PROFILES/role/'profile.json').read_text())
+        names.add(cfg['flavour'])
+        # gemini-priv runs Antigravity, mounted into the Gemini image.
+        if cfg.get('auth_directory')=='gemini-priv':names.add('antigravity')
+    core.cli_versions().update(ACCOUNT_HOME,names)
 
 def verify_project(name):
     path=project_path(name)
@@ -693,7 +707,7 @@ def main():
     if a.action=='unarchive':unarchive(a.project);return
     verify_project(a.project)
     if a.action in ['start','restart']:
-        required_auth(a.project);control(a.action,a.project)
+        update_clis(required_auth(a.project));control(a.action,a.project)
     elif a.action=='stop':control('stop',a.project)
     elif a.action in ['destroy','archive']:retire_project(a.project,archive=a.action=='archive')
     elif a.action=='status':status(a.project)

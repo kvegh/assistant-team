@@ -43,12 +43,15 @@ ALL = [role.name for role in TEAM]
 LEAD = next((role.name for role in TEAM if role.lead), None)
 VISIBLE = [role.name for role in TEAM if role.visible]
 READERS = [role.name for role in TEAM if role.report]
-VERSIONS = {'claude':'2.1.292', 'codex':'0.160.1', 'gemini':'0.63.0', 'mistral':'2.26.0'}
-# Image revision: the deployment tags each harness image <CLI version>-<revision>
-# and raises the revision with every Containerfile or base image change (UBI 9
-# since r1; r2 adds nodejs-full-i18n). Must equal assistant_team_image_revision in the role's vars/main.yml.
-IMAGE_REVISION = 'r2'
-def image_name(flavour):return 'localhost/assistant-connector-'+flavour+':'+VERSIONS[flavour]+'-'+IMAGE_REVISION
+def cli_versions():
+    spec=importlib.util.spec_from_file_location('cli_versions',pathlib.Path(__file__).with_name('cli-versions.py'))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module
+
+# No pinned CLI versions (user decision 2026-12-23): the deployment and `team
+# start` record the version of each harness image in conf/cli-versions.json; the
+# image revision comes from the deployment's build manifest (cli-versions.py).
+def image_name(flavour):return cli_versions().image_name(ACCOUNT_HOME,flavour)
 # Memory limit per role container, in MiB (user decisions 2026-12-21): Codex
 # 0.160.1 was OOM-killed at 768m (~770 MB at start) and again at 1200m (~1.2 GB
 # while working, with plugins and sub-agents still on), so Codex gets 3 GiB; the
@@ -152,7 +155,7 @@ def prepare_native_startup(name):
             if not isinstance(data.get('projects',{}).get('/workspace',{}),dict):raise ValueError('Invalid native workspace setup state')
             data.setdefault('theme','dark')
             data.setdefault('hasCompletedOnboarding',True)
-            data.setdefault('lastOnboardingVersion',VERSIONS['claude'])
+            data.setdefault('lastOnboardingVersion',cli_versions().recorded(ACCOUNT_HOME)['claude'])
             workspace=data.setdefault('projects',{}).setdefault('/workspace',{})
             workspace.setdefault('hasTrustDialogAccepted',True)
         startup_json(home,'.claude.json',defaults)
@@ -251,15 +254,18 @@ def prepare_codex_hooks(name):
 
 
 def antigravity_executable(name):
-    """Resolve only the pinned native private provider, never a work credential path."""
+    """Resolve only the native private provider, never a work credential path. The
+    team runs the recorded Antigravity version (cli-versions.py); the login copy
+    of gemini-priv may be older."""
     cfg=json.loads((PROFILES/name/'profile.json').read_text())
     if cfg.get('auth_directory')!='gemini-priv':return None
     source=paths(ACCOUNT_HOME).model('gemini-priv')
     meta=json.loads((source/'.native-install.json').read_text())
-    if meta.get('provider')!='antigravity' or meta.get('version')!='1.3.1' or meta.get('entrypoint')!='antigravity/1.3.1/antigravity':
-        raise ValueError('Private Gemini requires the pinned native Antigravity installation')
-    binary=source/'.install'/meta['entrypoint']
-    if binary.is_symlink() or not binary.is_file():raise ValueError('Pinned Antigravity executable is missing')
+    if meta.get('provider')!='antigravity':
+        raise ValueError('Private Gemini requires the native Antigravity installation')
+    version=cli_versions().recorded(ACCOUNT_HOME)['antigravity']
+    binary=cli_versions().antigravity_directory(ACCOUNT_HOME)/version/'antigravity'
+    if binary.is_symlink() or not binary.is_file():raise ValueError('Antigravity executable '+version+' is missing: '+str(binary))
     return binary
 def private_directory(path,create=False):
     """Walk beneath the real account home without following native-created links."""
@@ -607,13 +613,16 @@ def start_container(name):
                 if current not in ['bash','sh']:raise ValueError('Private reader has active work; refusing container replacement')
                 run(['podman','rm','--force',c],stdout=subprocess.DEVNULL);exists=False
     if exists:
-        # Containers created before a limit, environment or image change are recreated
-        # when stopped (homes and workspaces are bind mounts; the rootfs is
-        # read-only). A running container is kept until the project restarts.
+        # Containers created before a limit, environment, image or Antigravity
+        # version change are recreated when stopped (homes and workspaces are bind
+        # mounts; the rootfs is read-only). A running container is kept until the
+        # project restarts.
         inspected=json.loads(subprocess.check_output(['podman','inspect',c],text=True))[0]
+        agy=antigravity_executable(name)
         current=(inspected['HostConfig'].get('Memory')==container_memory_mib(spec['flavour'])*1024**2
                  and 'LANG=C.UTF-8' in (inspected['Config'].get('Env') or [])
-                 and inspected.get('ImageName')==image_name(spec['flavour']))
+                 and inspected.get('ImageName')==image_name(spec['flavour'])
+                 and (agy is None or any(m['Destination']=='/opt/antigravity/agy' and m['Source']==str(agy) for m in inspected['Mounts'])))
         if not current and not inspected['State']['Running']:
             run(['podman','rm',c],stdout=subprocess.DEVNULL);exists=False
     if exists:
@@ -726,7 +735,9 @@ def launch(name):
     if PROJECT and flavour=='codex' and name in VISIBLE:prepare_codex_hooks(name)
     apply_prompts()
     # Automatic approval for every worker (user decision 2026-12-21), with an
-    # automatic reviewer where the pinned CLI offers one; sandboxes stay as they are.
+    # automatic reviewer where the CLI offers one; sandboxes stay as they are.
+    # The flags were checked with the versions named below; since 2.14.0 the
+    # team runs the newest CLIs, so a later release can change them.
     # Claude 2.1.292: auto mode, a classifier reviews each action
     #   (https://code.claude.com/docs/en/permission-modes).
     # Codex 0.160.1: Auto-review subagent decides the on-request escalations; the
@@ -741,8 +752,9 @@ def launch(name):
          'codex':['codex','--no-daemon','-c','check_for_update_on_startup=false',*CODEX_NO_PLUGINS,*CODEX_NO_SUBAGENTS,'--sandbox','workspace-write','--ask-for-approval','on-request','-c','approvals_reviewer="auto_review"'],
          'gemini':['gemini','--approval-mode=yolo'],'mistral':['vibe','--auto-approve']}[flavour]
     if antigravity_executable(name) is not None:
-        # Antigravity 1.3.1 has no reviewed auto mode (--mode=auto needs 1.3.5+) and
-        # its plain skip-permissions also disables its own sandbox: left unchanged.
+        # Antigravity: left in its default mode. 1.3.1 had no reviewed auto mode
+        # (--mode=auto needs 1.3.5+) and its plain skip-permissions also disables its
+        # own sandbox; adopting --mode=auto with the newest releases is a separate decision.
         cmd=['/opt/antigravity/agy']
         vertex_command=['env','-u','ANTHROPIC_API_KEY','-u','ANTHROPIC_AUTH_TOKEN','-u','CLAUDE_CODE_OAUTH_TOKEN','-u','OPENAI_API_KEY','-u','MISTRAL_API_KEY', '-u','GEMINI_API_KEY','-u','GOOGLE_API_KEY','-u','GOOGLE_GENAI_USE_VERTEXAI','-u','GOOGLE_CLOUD_PROJECT','-u','GOOGLE_CLOUD_LOCATION','-u','GOOGLE_APPLICATION_CREDENTIALS','-u','GOOGLE_GENAI_USE_GCA','-u','GEMINI_MODEL','AGY_CLI_DISABLE_AUTO_UPDATE=true']
     elif flavour in ['claude','gemini'] and spec.get('auth_directory',flavour+'-work')==flavour+'-work':

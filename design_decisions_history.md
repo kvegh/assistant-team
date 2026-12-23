@@ -1,5 +1,84 @@
 # Design decisions history
 
+## 2.14.0: newest CLIs, updated at team start — 2026-12-23 10:40 CET
+
+User decisions (2026-12-23, assistant-team chat):
+- At team startup all CLIs update themselves, the host-side way ("way 1"):
+  `team start` checks the newest version of each CLI, builds a new image when
+  it is newer, records it and starts the roles on it; the old image stays as
+  a fallback.
+- No pinned CLI versions at all, Antigravity included. The UBI 9 base image
+  stays pinned by digest.
+
+Changes:
+- New `app/routing/cli-versions.py`: version lookup (npm registry, PyPI, the
+  Antigravity update manifest), version comparison, the state file
+  `~/ac-agents/conf/cli-versions.json` (atomic, mode 0600), image build with
+  the deployment's arguments from `agent-connector/build/build-manifest.json`,
+  `--version` check of the new image, Antigravity download with SHA-512
+  check, cleanup of older versions. Every failure warns; the start goes on
+  with the recorded version.
+- `project-team.py`: `team start`/`restart` update the CLIs of the project's
+  roles after the authentication check, before the units start;
+  `ASSISTANT_TEAM_NO_UPDATE=1` skips it; both functional test scripts set it.
+- `connector-team.py`: `VERSIONS` and `IMAGE_REVISION` removed; the image
+  name, the Claude onboarding version and the Antigravity binary come from
+  the state file and the build manifest. A stopped container whose
+  Antigravity mount differs from the recorded binary is recreated.
+- Role: new `tasks/versions.yml` looks up the newest versions
+  (`ansible.builtin.uri`); the images are built with them; `images.yml`
+  writes the build manifest, `profiles.yml` the state file. The pinned CLI
+  versions and the Antigravity URL and checksum are removed from
+  `vars/main.yml`; the Antigravity download takes URL and SHA-512 from the
+  manifest. Login copies go to `.install/<version>/`; `native-cli.py` finds
+  the Vibe venv from its entrypoint.
+- Docs: README (new section "CLI versions and updates", architecture, deploy,
+  gaps), README.TLDR, operator guide, `team --help`.
+
+Finding (Antigravity): `https://storage.googleapis.com/antigravity-public/antigravity-cli/latest`
+gives only the version; download URLs contain a build number. The strings of
+the 1.3.1 binary (inspected, not run) contain the updater base URL
+`https://antigravity-cli-auto-updater-974169037036.us-central1.run.app` and
+the pattern `%s/manifests/%s_%s%s.json` (Go package
+`third_party/jetski/cli/updater`, `GetManifestURLFromBase`).
+`<base>/manifests/linux_amd64.json` returns version, URL and SHA-512 (1.6.3;
+the SHA-512 matched the downloaded tarball). The 1.6.3 binary has the same
+base URL and pattern and still honours `AGY_CLI_DISABLE_AUTO_UPDATE`. Google
+does not document this address.
+
+Agent choices:
+- Antigravity follows the undocumented updater manifest above (the CLI's own
+  update source) instead of staying at a configured version.
+- The image revision is read from the build manifest; the duplicate
+  constants in `connector-team.py` are gone (one source of truth).
+- Login copies in `.install/<version>/`: with unpinned versions a rerun of
+  the deployment must install a new copy next to the old one (`creates`
+  checks); older copies stay until removed by hand.
+- After a successful update, older image tags and Antigravity versions are
+  removed, except the previous one (fallback) and the login copy's
+  Antigravity version: Claude Code releases almost daily, an image is about
+  1 GB and Antigravity 1.6.3 is 375 MB, on a TRA with 60G.
+- Update only to a higher release (not on any difference); versions must be
+  plain dotted numbers (they become tags and paths); Antigravity downloads
+  only from `storage.googleapis.com/antigravity-public/`.
+- No update on `team launch NAME ROLE`; an existing image tag is not rebuilt.
+- The deployment always looks up the newest versions, so two runs at
+  different times can install different versions.
+- Antigravity's launch mode stays as it was; adopting `--mode=auto` (now
+  available) is a separate decision.
+- Local pure-Python check `app/routing/validate_cli_versions.py` (not
+  deployed).
+- Comment-only Containerfile change without a revision bump (the build is
+  unchanged).
+
+Verification: Python compile, YAML parse, Ansible syntax check of
+`deploy.yml` (stubbed collections), `validate_cli_versions.py` passed; the
+real version lookups of `cli-versions.py` and of `tasks/versions.yml`
+(local playbook, read-only GETs) returned claude 2.1.357, codex 0.180.0,
+gemini 0.74.1, mistral 3.2.8, antigravity 1.6.3. Not run: AAP job, image
+build with these versions, `team start` update on a TRA, functional test.
+Implementation commit: recorded in the next documentation commit.
+
 ## 2.13.0: codex-work login from the AutoDeploy Codex login pool — 2026-12-23 CET
 
 User decisions (2026-12-23, assistant-team chat):

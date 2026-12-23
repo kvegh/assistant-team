@@ -1,7 +1,9 @@
 ---
 # Code constants of the installation, not configuration: they must match the
-# application in app/ (connector-team.py VERSIONS, IMAGE_REVISION and its Antigravity pin,
-# environment-config.py PROFILES, native-cli.py, install-paths.py).
+# application in app/ (environment-config.py PROFILES, native-cli.py,
+# install-paths.py, cli-versions.py). No CLI versions are pinned (user decision
+# 2026-12-23): tasks/versions.yml looks up the newest ones at deployment time,
+# and `team start` updates them later (app/routing/cli-versions.py).
 
 # Installation layout, fixed by app/routing/install-paths.py. The home comes
 # from the account (tasks/host.yml).
@@ -29,17 +31,26 @@ assistant_team_user_env:
   XDG_RUNTIME_DIR: "/run/user/{{ assistant_team_uid }}"
   DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ assistant_team_uid }}/bus"
 
-# CLI versions; they must equal VERSIONS in connector-team.py.
-assistant_team_versions:
-  claude: "2.1.292"
-  codex: "0.160.1"
-  gemini: "0.63.0"
-  mistral: "2.26.0"
-  antigravity: "1.3.1"
+# Where the newest CLI releases are looked up (%s = package), at deployment
+# time (tasks/versions.yml) and at `team start` (build manifest below). npm
+# answers {"version": ...}, PyPI {"info": {"version": ...}}.
+assistant_team_version_sources:
+  npm: https://registry.npmjs.org/%s/latest
+  pypi: https://pypi.org/pypi/%s/json
+# Update manifest of the Antigravity CLI: newest version, download URL and
+# SHA-512. It is the address the CLI's own updater uses (base URL and the
+# pattern <base>/manifests/<os>_<arch>.json, found in the 1.3.1 and 1.6.3
+# binaries); Google does not document it.
+assistant_team_antigravity_manifest: https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json
+
+# Files the application reads (app/routing/cli-versions.py): the CLI version
+# per image and Antigravity, and the build inputs of the images.
+assistant_team_cli_versions_file: "{{ assistant_team_root }}/conf/cli-versions.json"
+assistant_team_build_manifest: "{{ assistant_team_connector }}/build/build-manifest.json"
 
 # Image revision: the tag is <CLI version>-<revision>, so a change of the
 # Containerfiles or the base image builds new images once. Raise it with every
-# such change; it must equal IMAGE_REVISION in connector-team.py.
+# such change; the application reads it from the build manifest.
 assistant_team_image_revision: r2
 
 # Base of all harness images: UBI 9 (user decision 2026-12-22), pinned by the
@@ -47,36 +58,44 @@ assistant_team_image_revision: r2
 assistant_team_image_base: registry.access.redhat.com/ubi9/ubi:9.9@sha256:a4b526ded4838f37fb5a3dc14ff242e61444b765ca261caf7ce8a40061f476d5
 
 # One image per harness, localhost/assistant-connector-<flavour>:<version>-<revision>
-# (the name connector-team.py starts). Antigravity runs in the Gemini image.
+# (the name connector-team.py starts). Antigravity is not in an image: the
+# gemini-priv profile's binary is mounted into the Gemini image.
+# registry: key of assistant_team_version_sources.
 assistant_team_images:
   - flavour: claude
     command: claude
     package: "@anthropic-ai/claude-code"
+    registry: npm
     containerfile: Containerfile.node
   - flavour: codex
     command: codex
     package: "@openai/codex"
+    registry: npm
     containerfile: Containerfile.node
   - flavour: gemini
     command: gemini
     package: "@google/gemini-cli"
+    registry: npm
     containerfile: Containerfile.node
   - flavour: mistral
     command: vibe
     package: mistral-vibe
+    registry: pypi
     containerfile: Containerfile.vibe
 
 # The eight login profiles (environment-config.py PROFILES), in install
-# order. Each gets a host copy of its CLI under .install/ plus the
+# order. Each gets a host copy of its CLI under .install/<version>/ (the
+# version of this deployment; it can lag behind the team images, which `team
+# start` updates, and serves only ./login and its checks) plus the
 # application's login helpers (app/profile/), so ./login runs the native
 # login flow scoped to that directory. The keys flavour, provider, version,
 # package and entrypoint become .native-install.json, which native-cli.py
 # reads. Node CLIs run with the host's /usr/bin/node (nodejs:22, as in the
 # images), Vibe with the host's Python 3.12. How the CLI gets there:
 #   export     copy these paths of /usr/local out of the harness image
-#   copy_from  hard-link the .install/ of an earlier profile (same CLI)
-#   venv       pip-install package==version into a Python 3.12 venv in .install/
-#   antigravity  download the Antigravity CLI
+#   copy_from  hard-link the .install/<version>/ of an earlier profile (same CLI)
+#   venv       pip-install package==version into a Python 3.12 venv in .install/<version>/
+#   antigravity  download the Antigravity CLI to .install/antigravity/<version>/
 # login_file: the saved credential of the profile (restore report).
 assistant_team_profiles:
   - name: claude-work
@@ -84,7 +103,7 @@ assistant_team_profiles:
     provider: vertex
     version: "{{ assistant_team_versions.claude }}"
     package: "@anthropic-ai/claude-code"
-    entrypoint: lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe
+    entrypoint: "{{ assistant_team_versions.claude }}/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
     commands: [claude]
     export: {image: claude, paths: [lib/node_modules/@anthropic-ai/claude-code]}
     login_file: .config/gcloud/application_default_credentials.json
@@ -92,7 +111,7 @@ assistant_team_profiles:
     flavour: claude
     version: "{{ assistant_team_versions.claude }}"
     package: "@anthropic-ai/claude-code"
-    entrypoint: lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe
+    entrypoint: "{{ assistant_team_versions.claude }}/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
     commands: [claude]
     copy_from: claude-work
     login_file: .claude/.credentials.json
@@ -100,7 +119,7 @@ assistant_team_profiles:
     flavour: codex
     version: "{{ assistant_team_versions.codex }}"
     package: "@openai/codex"
-    entrypoint: lib/node_modules/@openai/codex/bin/codex.js
+    entrypoint: "{{ assistant_team_versions.codex }}/lib/node_modules/@openai/codex/bin/codex.js"
     commands: [codex]
     export: {image: codex, paths: [lib/node_modules/@openai/codex]}
     login_file: .codex/auth.json
@@ -108,7 +127,7 @@ assistant_team_profiles:
     flavour: codex
     version: "{{ assistant_team_versions.codex }}"
     package: "@openai/codex"
-    entrypoint: lib/node_modules/@openai/codex/bin/codex.js
+    entrypoint: "{{ assistant_team_versions.codex }}/lib/node_modules/@openai/codex/bin/codex.js"
     commands: [codex]
     copy_from: codex-priv
     login_file: .codex/auth.json
@@ -117,7 +136,7 @@ assistant_team_profiles:
     provider: vertex
     version: "{{ assistant_team_versions.gemini }}"
     package: "@google/gemini-cli"
-    entrypoint: lib/node_modules/@google/gemini-cli/bundle/gemini.js
+    entrypoint: "{{ assistant_team_versions.gemini }}/lib/node_modules/@google/gemini-cli/bundle/gemini.js"
     commands: [gemini]
     export: {image: gemini, paths: [lib/node_modules/@google/gemini-cli]}
     login_file: .config/gcloud/application_default_credentials.json
@@ -133,7 +152,7 @@ assistant_team_profiles:
     flavour: vibe
     version: "{{ assistant_team_versions.mistral }}"
     package: mistral-vibe
-    entrypoint: bin/vibe
+    entrypoint: "{{ assistant_team_versions.mistral }}/bin/vibe"
     commands: [vibe]
     venv: true
     login_file: .vibe/.env
@@ -141,7 +160,7 @@ assistant_team_profiles:
     flavour: vibe
     version: "{{ assistant_team_versions.mistral }}"
     package: mistral-vibe
-    entrypoint: bin/vibe
+    entrypoint: "{{ assistant_team_versions.mistral }}/bin/vibe"
     commands: [vibe]
     copy_from: mistral-priv
     login_file: .vibe/.env
@@ -154,14 +173,12 @@ assistant_team_vertex_profiles: >-
 # Directories of every profile (scoped HOME, XDG and CLI homes of native-cli.py).
 assistant_team_profile_dirs: [.install, .config, .cache, .local/share, .local/state, tmp, .claude, .codex, .gemini, .vibe]
 
-# Downloads, checksum-pinned.
+# Downloads, checksum-pinned (the Antigravity download comes from its update
+# manifest, tasks/versions.yml).
 assistant_team_downloads:
   connector:
     url: https://github.com/Aldenysq/agents-connector/releases/download/v0.1.0/agents-connector-x86_64-unknown-linux-gnu.tar.xz
     checksum: sha256:cb9e0d92e55a3896e51e326d630330bde32b43fbb33b42d5498ef62613bdeacc
-  antigravity:
-    url: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.3.1-4582356770750464/linux-x64/cli_linux_x64.tar.gz
-    checksum: sha512:3b8349d72678795baf8788481815e20d7acf3b80f9d2f867a607e712bc6be7fb18fd7d4fcf3aeee4ae593b0f469684c6d3497524f10a4c426a1a2bdec20b1f68
   gcloud:
     url: https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-588.0.0-linux-x86_64.tar.gz
     checksum: sha256:e38ceac43022bb5a4d94d5a4a9c9c51f90f28c910b59a018ae07011e220c4412

@@ -14,13 +14,22 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.13.0 source (2026-12-23 CET)
+## Current state — 2.14.0 source (2026-12-23 CET)
 
 **Operating state (user, 2026-12-23):** the only running assistant team is
 `devteam1` on `tra-dev-v57` (installed by "Deploy Assistant Team" on a TRA,
 with the MCP server). All other assistant teams on all hypervisors are
 stopped. The former team VM `assistant-team` on `ahvb` still exists; its
 retirement (and of its AAP objects) waits for a user decision.
+
+**Source 2.14.0** (newest CLIs, user decisions 2026-12-23): no CLI version
+is pinned any more, Antigravity included. The deployment installs the newest
+release of every CLI, and `team start`/`team restart` update the CLIs of the
+project's roles first: a newer release gets a new image, the previous image
+stays as a fallback. See [CLI versions and updates](#cli-versions-and-updates).
+Python compile, YAML parse, Ansible syntax check, a local evaluation of the
+version lookups and the local checks of `validate_cli_versions.py` passed;
+not run on AAP, no image built with these versions yet.
 
 **Source 2.13.0** (Codex login from the pool, user decisions 2026-12-23):
 the team's codex-work profile gets its login from the AutoDeploy credential
@@ -86,6 +95,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 - 2.12.5: the role opens the MCP port in the TRA's firewalld.
 - 2.12.6: team configuration reference (`docs/team-config.md`).
 - 2.13.0 (source): codex-work login from the AutoDeploy Codex login pool (slot in the AutoDeploy CMDB); codex-priv no longer a default.
+- 2.14.0 (source): no pinned CLI versions; the deployment installs the newest CLIs and `team start` updates them (new image per release, previous image kept).
 
 ### Open decisions and next steps (2026-12-22)
 
@@ -125,8 +135,11 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
   `workspace-write` sandbox and `on-request`, with
   `approvals_reviewer="auto_review"` (reviewer subagent); Gemini
   `--approval-mode=yolo` and Mistral Vibe `--auto-approve` (plain
-  auto-approval, no reviewer in these versions); Antigravity 1.3.1 unchanged
-  (no reviewed auto mode before 1.3.5).
+  auto-approval, no reviewer in these versions); Antigravity unchanged
+  (1.3.1 had no reviewed auto mode, which needs 1.3.5+; adopting `--mode=auto`
+  now that the newest release runs is a separate decision). Since 2.14.0 the
+  team runs the newest CLIs; these flags were checked with the versions named
+  here, and a later release can change their behavior.
 - **`team status`** shows the native CLI state per running role
   (`native: running`, `exited (status N)`, `killed (signal N)`,
   `no session`); old role files not in the config are listed on one line.
@@ -241,7 +254,11 @@ roles:
   (certified `podman` role), lingers, has cpu/memory/pids delegated; SELinux
   module `ac_agents_codex` for the Codex sandbox (certified `selinux` role).
 - **Images**: one per harness, `localhost/assistant-connector-<claude|codex|gemini|mistral>:<version>-<revision>`;
-  Antigravity runs in the Gemini image. Built at deployment time on the
+  Antigravity (gemini-priv) is not in an image: its binary from
+  `model-environments/gemini-priv/.install/antigravity/<version>/` is mounted
+  read-only into the Gemini image. Built with the newest CLI release at
+  deployment time and again by `team start` for newer releases (see
+  [CLI versions and updates](#cli-versions-and-updates)), on the
   host, in the runtime account's rootless store, from UBI 9
   (`registry.access.redhat.com/ubi9/ubi:9.9`, pinned by digest; user decision
   2026-12-22). Red Hat packages come through the host's subscription: Node.js
@@ -253,24 +270,87 @@ roles:
   `HOME=/home/agent`, working directory `/workspace`. The image revision
   (`r1` = first UBI 9 build) rises with every Containerfile or base image
   change, so each change builds new images once; stopped role containers
-  with an older image are recreated on the next start, running ones keep
-  their image until the project restarts.
+  with an older image (or an older Antigravity binary) are recreated on the
+  next start, running ones keep their image until the project restarts.
 - **Application** (`app/`, deployed unchanged to `~ac-agents/ac-agents/`):
   the `team` command (`connector-team.py`, `project-team.py`), the
   container hooks, the login helpers. Each project gets one container per
   role, started by systemd user units.
 - **Login profiles**: eight directories in `model-environments/`
   (claude, codex, gemini, mistral × work, priv), each with a host copy of its
-  CLI and `./login`. Claude, Codex and Gemini are copied out of their images
+  CLI and `./login`. The copy is in `.install/<version>/` with the version
+  of the last deployment; it can lag behind the team images, which `team
+  start` updates, and serves only `./login` (since 2.14.0). Claude, Codex and Gemini are copied out of their images
   (`/usr/local/lib/node_modules/...`); Codex and Gemini run with the host's
   `/usr/bin/node` (`nodejs:22/common`, the stream of the images). Vibe is
-  installed with pip into a Python 3.12 venv in the profile's `.install/`
+  installed with pip into a Python 3.12 venv in the profile's `.install/<version>/`
   (host `python3.12`); the connector writes Vibe's configuration with
   `/usr/bin/python3.12`. claude-work and gemini-work use Vertex AI: the
   deployment writes their project, region and models (`.vertex.json`) and
   installs the Google Cloud CLI for the Google login.
 - **Roles**: per project in its config (see "Roles"); not part of the
   deployment configuration.
+
+### CLI versions and updates
+
+User decisions 2026-12-23: all CLIs update themselves at team start, through
+a host-side update before the roles start; no CLI version is pinned, also not
+Antigravity. The UBI 9 base image stays pinned by digest.
+
+- **Sources** (the same at deployment and at `team start`): the npm registry
+  (`https://registry.npmjs.org/<package>/latest`) for Claude Code
+  (`@anthropic-ai/claude-code`), Codex (`@openai/codex`) and the Gemini CLI
+  (`@google/gemini-cli`); PyPI (`https://pypi.org/pypi/mistral-vibe/json`)
+  for Mistral Vibe; for Antigravity the update manifest
+  `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json`
+  (version, download URL with build number, SHA-512). That manifest is the
+  address the Antigravity CLI's own updater uses (base URL and the pattern
+  `<base>/manifests/<os>_<arch>.json` in the strings of the 1.3.1 and 1.6.3
+  binaries); Google does not document it, so it can change without notice.
+- **Deployment** (`tasks/versions.yml`): looks up the newest versions, builds
+  those images (`tasks/images.yml`), installs the login copies and Antigravity
+  (`tasks/profiles.yml`), and writes two files for the application:
+  `~/ac-agents/conf/cli-versions.json` (version per CLI the team runs, mode
+  0600) and `~/ac-agents/agent-connector/build/build-manifest.json` (base
+  image digest, image revision, build directory, package, registry,
+  Containerfile and command per image, the version sources).
+- **`team start` / `team restart`** (`app/routing/cli-versions.py`, after the
+  authentication check): for the CLIs of the project's roles (gemini-priv
+  roles: Gemini image and Antigravity) it asks the source (10 s timeout). For
+  a newer release it runs `podman build` as the runtime account with the
+  arguments of `tasks/images.yml` (prints progress; some minutes per image),
+  checks `<cli> --version` in the new image, records the version
+  atomically, and removes older tags of that image except the previous one
+  (the fallback; tags still used by containers stay). Antigravity: download
+  from the manifest's address (only `storage.googleapis.com/antigravity-public/`),
+  SHA-512 check, unpack to `gemini-priv/.install/antigravity/<version>/`; older
+  versions are removed except the previous one and the login copy's version.
+  Then the roles start on the recorded versions; stopped containers with an
+  older image or Antigravity binary are recreated.
+- **Failure**: any lookup, build, check or download failure prints a
+  `WARNING` line and the team starts with the recorded version; an update
+  never blocks a start. `team launch NAME ROLE` does not update.
+- **Opt-out**: `ASSISTANT_TEAM_NO_UPDATE=1 team start NAME`. The functional
+  tests (`validate_projects.py`, `validate_native_idle.py`) set it, so they
+  test the deployed images.
+- **In-container updaters stay off** (read-only root file system; updates
+  come from the host build): Claude `DISABLE_AUTOUPDATER=1`, Codex
+  `check_for_update_on_startup=false`, Antigravity
+  `AGY_CLI_DISABLE_AUTO_UPDATE=true`.
+- **Integrity**: npm and PyPI packages are checked by npm and pip against the
+  registry's own integrity hashes (TLS to the registry). Antigravity is
+  checked against the SHA-512 of its manifest, which comes over HTTPS from
+  Google's update service, not from an independent signature: integrity
+  rests on HTTPS to Google. No release is reviewed before it runs: a broken
+  or changed release reaches the team at the next start (then: stop, and
+  start with the previous image by hand, see below).
+- **Going back by hand**: set the version in `conf/cli-versions.json` to the
+  previous one (its image tag still exists), then
+  `ASSISTANT_TEAM_NO_UPDATE=1 team restart NAME`.
+- **Login copies** (`model-environments/<profile>/.install/<version>/`):
+  installed by the deployment only; they keep its versions.
+- **Local check**: `python3 app/routing/validate_cli_versions.py` (version
+  comparison, state file, update fallbacks; no network, no Podman).
 
 ### Application boundaries
 
@@ -516,11 +596,11 @@ deployer; objects only):
   (`assistant_team_ccng_*`, matching the TRA use case: `ccng`,
   `~/ccng-wd/codex`, `~/ccng-wd/claude`).
 
-Code constants (CLI versions, image revision, base image, download
-checksums, profile layout) are in `playbooks/roles/assistant_team/vars/main.yml`:
-`assistant_team_versions` and `assistant_team_image_revision` must match
-`VERSIONS` and `IMAGE_REVISION` in `app/routing/connector-team.py`. Raise both
-revisions together with every change of a Containerfile or the base image.
+Code constants (version sources, image revision, base image, download
+checksums, profile layout) are in `playbooks/roles/assistant_team/vars/main.yml`.
+No CLI version is pinned (since 2.14.0). Raise `assistant_team_image_revision`
+with every change of a Containerfile or the base image; the application reads
+the revision from the build manifest.
 
 AAP label: `assistant_team` (user decision 2026-12-13) on the owned job
 templates and the kept inventory "Assistant Team".
@@ -605,13 +685,17 @@ Assistant Team". Retiring the TRA removes its CMDB entry and so frees the slot.
   rootless build**.
 - `ripgrep` is not in RHEL: the images install `epel-release` from the
   Fedora EPEL URL, then `ripgrep` (signed by the EPEL key).
-- Old image tags stay in the runtime account's store after a revision change
-  (disk space); remove them by hand with `podman image prune -a` when no
-  project uses them.
-- Profile CLI copies are created only when missing. An existing installation
-  keeps its earlier copies (Debian-built, portable Python); remove the
-  profiles' `.install/` directories before a rerun for a clean 2.11.0 state.
-  The TRA target is a fresh installation.
+- Old image tags: `team start` removes all but the current and the previous
+  tag of an image it updates; tags from deployments and of images that no
+  start updated stay (disk space); remove them by hand with
+  `podman image prune -a` when no project uses them.
+- Profile CLI copies are created only when missing, one `.install/<version>/`
+  per release since 2.14.0. Older versions and the layout before 2.14.0
+  (`.install/lib`, `.install/bin`) stay until removed by hand.
+- No module reads release metadata of npm, PyPI or the Antigravity update
+  service: `ansible.builtin.uri` (read-only GET) in `tasks/versions.yml`.
+- `team start` builds images with `podman build` from Python, not with the
+  certified module: the application runs outside Ansible.
 
 ## Deferred work
 

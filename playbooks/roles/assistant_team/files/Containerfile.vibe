@@ -5,8 +5,8 @@ ARG PACKAGE_VERSION
 # Same packages and sources as Containerfile.node, with Python 3.12 (AppStream)
 # for Vibe instead of Node.js. The connector hooks run with python3 (RHEL 9's
 # 3.9, which they support). pip installs Vibe as root into /usr/local
-# (/usr/local/bin/vibe). Change assistant_team_image_revision (and
-# IMAGE_REVISION in connector-team.py) whenever this file changes.
+# (/usr/local/bin/vibe). Change assistant_team_image_revision whenever the
+# build steps change (the application reads it from the build manifest).
 RUN dnf -y install --setopt=install_weak_deps=False --nodocs \
        --enablerepo=ansible-automation-platform-2.7-for-rhel-9-x86_64-rpms \
        python3.12 python3.12-pip git-core tmux python3 procps-ng ansible-core ansible-lint yamllint \

@@ -1,0 +1,45 @@
+---
+# The newest release of every CLI (user decision 2026-12-23: no pinned CLI
+# versions). The images, the login profiles and conf/cli-versions.json use
+# these versions; `team start` later asks the same sources again
+# (app/routing/cli-versions.py). Gap: no module reads a registry's release
+# metadata; ansible.builtin.uri with a plain GET (read-only, no credentials).
+# A second run changes nothing unless a newer release came out meanwhile.
+
+- name: Look up the newest release of each CLI in its registry
+  ansible.builtin.uri:
+    url: "{{ assistant_team_version_sources[item.registry] | format(item.package) }}"
+    return_content: true
+    timeout: 30
+  loop: "{{ assistant_team_images }}"
+  loop_control:
+    label: "{{ item.package }}"
+  register: assistant_team_latest
+
+# Download URL and SHA-512 of the newest Antigravity release (tasks/profiles.yml).
+- name: Look up the newest Antigravity release
+  ansible.builtin.uri:
+    url: "{{ assistant_team_antigravity_manifest }}"
+    return_content: true
+    timeout: 30
+  register: assistant_team_antigravity_release
+
+# Accept plain dotted release numbers only: they become image tags and paths.
+- name: Use the newest versions
+  ansible.builtin.set_fact:
+    assistant_team_versions: >-
+      {{ assistant_team_versions | default({}) | combine({item.item.flavour:
+           item.json.info.version if item.item.registry == 'pypi' else item.json.version}) }}
+  loop: "{{ assistant_team_latest.results }}"
+  loop_control:
+    label: "{{ item.item.flavour }}"
+
+- name: Add the Antigravity version
+  ansible.builtin.set_fact:
+    assistant_team_versions: "{{ assistant_team_versions | combine({'antigravity': assistant_team_antigravity_release.json.version}) }}"
+
+- name: Require plain release numbers
+  ansible.builtin.assert:
+    that: assistant_team_versions.values() | reject('match', '^[0-9]+(\.[0-9]+)*$') | list | length == 0
+    fail_msg: "Unexpected version in {{ assistant_team_versions }}"
+    success_msg: "Newest CLI versions: {{ assistant_team_versions }}"

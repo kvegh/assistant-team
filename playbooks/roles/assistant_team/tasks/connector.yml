@@ -62,6 +62,7 @@
     - {file: project-team.py, mode: "0700"}
     - {file: validate_projects.py, mode: "0700"}
     - {file: validate_native_idle.py, mode: "0700"}
+    - {file: cli-versions.py}
     - {file: environment-config.py}
     - {file: environment-diagnostics.py}
     - {file: install-paths.py}

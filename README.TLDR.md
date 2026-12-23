@@ -3,6 +3,13 @@
 A team of native AI coding CLIs (Claude Code, Codex, Gemini CLI, Mistral Vibe,
 Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 
+- **2.14.0** (source, not run on AAP): no pinned CLI versions, Antigravity
+  included. The deployment installs the newest CLIs (npm, PyPI, Antigravity
+  update manifest); `team start`/`restart` first build a new image for each
+  newer release of the project's CLIs, record it in `conf/cli-versions.json`
+  and keep the previous image as a fallback. A failed update warns and the
+  team starts on the recorded version; `ASSISTANT_TEAM_NO_UPDATE=1` skips it.
+  `./login` copies keep the deployment's versions.
 - **2.13.0** (source, not run on AAP): the codex-work login comes from the
   AutoDeploy credential "AutoDeploy - Codex login pool"; the team's slot is
   `assistant_team_codex_login` in the TRA's AutoDeploy CMDB entry (assigned

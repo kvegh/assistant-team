@@ -20,6 +20,8 @@ NAME='idle-check-'+uuid.uuid4().hex[:8]
 IDLE_SECONDS=150
 VENDORS=['claude','codex','gemini','mistral']
 ENV=os.environ.copy();ENV['XDG_RUNTIME_DIR']='/run/user/'+str(os.getuid());ENV['DBUS_SESSION_BUS_ADDRESS']='unix:path='+ENV['XDG_RUNTIME_DIR']+'/bus'
+# Test the deployed images: no CLI update at `team start` (project-team.py update_clis).
+ENV['ASSISTANT_TEAM_NO_UPDATE']='1'
 
 def team(*args,**kw):return subprocess.run([TEAM,*args],env=ENV,check=True,text=True,**kw)
 

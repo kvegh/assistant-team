@@ -56,6 +56,13 @@ A project's roles are in `projects/<name>/project.<name>.config` (YAML):
     {{ assistant_team_root }}/bin/team watch -f demo
     {{ assistant_team_root }}/bin/team stop demo
 
+`team start` and `team restart` first update the CLIs of the project's roles:
+for a newer release they build a new image (some minutes; Antigravity:
+download) and record it in `conf/cli-versions.json`. A failed update prints a
+warning and the team starts with the recorded version.
+`ASSISTANT_TEAM_NO_UPDATE=1` skips the update. The `./login` copies in
+`model-environments/` keep the version of the last deployment.
+
 `team --help` lists every command. The summarizer and observer write
 operator-only reports to
 `projects/<name>/operator-reports/` (`SUMMARY.md`, `ASSESSMENT.log`).

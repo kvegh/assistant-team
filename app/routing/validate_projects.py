@@ -17,6 +17,8 @@ CUSTOM={'architect':{'agent_profile':'claude-work','teamleader':True},'coder':'c
 V1_ROLES=['orchestrator','builder','investigator','challenger','summarizer','observer','private-connector','corporate-connector']
 CONTAINERS={NAMES[0]:len(DEFAULT_ROLES),NAMES[1]:len(CUSTOM)}
 ENV=os.environ.copy();ENV['XDG_RUNTIME_DIR']='/run/user/'+str(os.getuid());ENV['DBUS_SESSION_BUS_ADDRESS']='unix:path='+ENV['XDG_RUNTIME_DIR']+'/bus'
+# No CLI update at `team start`: the test checks the lifecycle, not the registries.
+ENV['ASSISTANT_TEAM_NO_UPDATE']='1'
 def run(args,**kw):return subprocess.run([str(a) for a in args],env=ENV,check=True,**kw)
 def rpc(name,obj):
  with socket.socket(socket.AF_UNIX) as s:

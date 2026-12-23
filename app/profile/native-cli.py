@@ -5,8 +5,11 @@ root=pathlib.Path(__file__).resolve().parent
 os.umask(0o077)
 config=json.loads((root/'.native-install.json').read_text())
 prefix=root/'.install'
+# Since 2.14.0 each CLI copy is in .install/<version>/ (entrypoint <version>/...);
+# Vibe's venv bin is the directory of its entrypoint (older layout: .install/bin).
+bin_dir=(prefix/config['entrypoint']).parent if config['flavour']=='vibe' else prefix/'bin'
 env=os.environ.copy()
-env.update(HOME=str(root),XDG_CONFIG_HOME=str(root/'.config'),XDG_CACHE_HOME=str(root/'.cache'),XDG_DATA_HOME=str(root/'.local/share'),XDG_STATE_HOME=str(root/'.local/state'),TMPDIR=str(root/'tmp'),CLAUDE_CONFIG_DIR=str(root/'.claude'),CODEX_HOME=str(root/'.codex'),VIBE_HOME=str(root/'.vibe'),GEMINI_CLI_HOME=str(root),PATH=str(prefix/'bin')+os.pathsep+env.get('PATH',''),DISABLE_AUTOUPDATER='1',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1')
+env.update(HOME=str(root),XDG_CONFIG_HOME=str(root/'.config'),XDG_CACHE_HOME=str(root/'.cache'),XDG_DATA_HOME=str(root/'.local/share'),XDG_STATE_HOME=str(root/'.local/state'),TMPDIR=str(root/'tmp'),CLAUDE_CONFIG_DIR=str(root/'.claude'),CODEX_HOME=str(root/'.codex'),VIBE_HOME=str(root/'.vibe'),GEMINI_CLI_HOME=str(root),PATH=str(bin_dir)+os.pathsep+env.get('PATH',''),DISABLE_AUTOUPDATER='1',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1')
 f=config['flavour']
 if config.get('provider')=='antigravity':
     env['AGY_CLI_DISABLE_AUTO_UPDATE']='true'
@@ -15,9 +18,9 @@ elif f=='claude':command=[str(prefix/config['entrypoint'])]
 # The host's Node.js 22 (AppStream, as in the UBI 9 images) runs the Node CLIs.
 elif f in ['codex','gemini']:command=['/usr/bin/node',str(prefix/config['entrypoint'])]
 else:
-    # Vibe lives in a venv in .install/ on the host's Python 3.12.
+    # Vibe lives in a venv in .install/<version>/ on the host's Python 3.12.
     env['VIBE_TEST_DISABLE_KEYRING']='1'
-    command=[str(prefix/'bin/python3'),str(prefix/config['entrypoint'])]
+    command=[str(bin_dir/'python3'),str(prefix/config['entrypoint'])]
 if f=='codex':command += ['-c','check_for_update_on_startup=false']
 args=sys.argv[1:]
 status_spec=importlib.util.spec_from_file_location('login_result',root/'.login-result.py')

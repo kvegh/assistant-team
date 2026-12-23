@@ -1,8 +1,12 @@
 ---
 # The eight login profiles under model-environments/<profile>/: a host copy of
-# the CLI (.install/), the application's login helpers, the commands <cli>
-# and login, the Vertex settings of the work profiles and the Google Cloud
-# CLI. Steps that produce a file are skipped when it exists.
+# the CLI (.install/<version>/, the version of this deployment), the
+# application's login helpers, the commands <cli> and login, the Vertex
+# settings of the work profiles and the Google Cloud CLI. Steps that produce
+# a file are skipped when it exists. A new CLI release gets a new
+# .install/<version>/; older ones stay until removed by hand. The team itself
+# runs the images and the Antigravity version of conf/cli-versions.json, which
+# `team start` updates, so these copies can lag behind; they serve ./login.
 
 - name: Create the profile directories
   ansible.builtin.file:
@@ -35,10 +39,11 @@
   ansible.builtin.shell:
     cmd: >-
       set -o pipefail;
+      mkdir -p {{ (assistant_team_models ~ '/' ~ item.name ~ '/.install/' ~ item.version) | quote }};
       podman run --rm --network=none
-      localhost/assistant-connector-{{ item.export.image }}:{{ assistant_team_versions[item.export.image] }}-{{ assistant_team_image_revision }}
+      localhost/assistant-connector-{{ item.export.image }}:{{ item.version }}-{{ assistant_team_image_revision }}
       tar -C /usr/local -cf - {{ item.export.paths | map('quote') | join(' ') }}
-      | tar -C {{ (assistant_team_models ~ '/' ~ item.name ~ '/.install') | quote }} -xf -
+      | tar -C {{ (assistant_team_models ~ '/' ~ item.name ~ '/.install/' ~ item.version) | quote }} -xf -
     executable: /bin/bash
     creates: "{{ assistant_team_models }}/{{ item.name }}/.install/{{ item.entrypoint }}"
   loop: "{{ assistant_team_profiles | selectattr('export', 'defined') }}"
@@ -46,7 +51,7 @@
     label: "{{ item.name }}"
 
 # Vibe runs with the host's Python 3.12 (host.yml) from its own environment
-# in .install/; native-cli.py starts .install/bin/python3 .install/bin/vibe.
+# in .install/<version>/; native-cli.py starts its bin/python3 bin/vibe.
 # A venv instead of a copy out of the image: the image's /usr/local packages
 # would need PYTHONPATH for two site-packages directories (lib and lib64).
 - name: Install Vibe into its own environment
@@ -54,7 +59,7 @@
   become_user: "{{ assistant_team_user }}"
   ansible.builtin.pip:
     name: "{{ item.package }}=={{ item.version }}"
-    virtualenv: "{{ assistant_team_models }}/{{ item.name }}/.install"
+    virtualenv: "{{ assistant_team_models }}/{{ item.name }}/.install/{{ item.version }}"
     virtualenv_command: python3.12 -m venv
   loop: "{{ assistant_team_profiles | selectattr('venv', 'defined') }}"
   loop_control:
@@ -66,8 +71,8 @@
     argv:
       - cp
       - -al
-      - "{{ assistant_team_models }}/{{ item.copy_from }}/.install/."
-      - "{{ assistant_team_models }}/{{ item.name }}/.install/"
+      - "{{ assistant_team_models }}/{{ item.copy_from }}/.install/{{ item.version }}"
+      - "{{ assistant_team_models }}/{{ item.name }}/.install/{{ item.version }}"
     creates: "{{ assistant_team_models }}/{{ item.name }}/.install/{{ item.entrypoint }}"
   become: true
   become_user: "{{ assistant_team_user }}"
@@ -75,10 +80,11 @@
   loop_control:
     label: "{{ item.name }} from {{ item.copy_from }}"
 
+# Address and SHA-512 from the Antigravity update manifest (tasks/versions.yml).
 - name: Download the Antigravity CLI
   ansible.builtin.get_url:
-    url: "{{ assistant_team_downloads.antigravity.url }}"
-    checksum: "{{ assistant_team_downloads.antigravity.checksum }}"
+    url: "{{ assistant_team_antigravity_release.json.url }}"
+    checksum: "sha512:{{ assistant_team_antigravity_release.json.sha512 }}"
     dest: "{{ assistant_team_connector }}/dist/antigravity.tar.gz"
     owner: "{{ assistant_team_user }}"
     group: "{{ assistant_team_user }}"
@@ -257,3 +263,15 @@
   failed_when: >-
     assistant_team_profile_version.rc != 0
     or item.version not in assistant_team_profile_version.stdout ~ assistant_team_profile_version.stderr
+
+# The versions the team starts with: the images built above and the
+# Antigravity binary of gemini-priv. `team start` records newer ones later; a
+# rerun of the deployment writes the newest versions again (the same unless a
+# release came out meanwhile).
+- name: Record the CLI versions of the team
+  ansible.builtin.copy:
+    content: "{{ assistant_team_versions | to_nice_json }}\n"
+    dest: "{{ assistant_team_cli_versions_file }}"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"

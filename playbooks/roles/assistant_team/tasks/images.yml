@@ -1,8 +1,11 @@
 ---
 # One image per harness in the runtime account's image store, named and
-# tagged as connector-team.py starts it: <CLI version>-<image revision>. An
-# existing tag is kept; a new revision builds new images once. Older tags stay
-# in the store until removed by hand (podman image prune -a).
+# tagged as connector-team.py starts it: <CLI version>-<image revision>, with
+# the newest CLI versions (tasks/versions.yml). An existing tag is kept; a new
+# CLI release or a new revision builds a new image once. `team start` builds
+# later releases with the same inputs (build manifest at the end) and removes
+# all but the current and the previous tag; tags from deployments stay until
+# then or until removed by hand (podman image prune -a).
 
 - name: Copy the Containerfiles
   ansible.builtin.copy:
@@ -58,3 +61,20 @@
   failed_when: >-
     assistant_team_image_version.rc != 0
     or assistant_team_versions[item.flavour] not in assistant_team_image_version.stdout
+
+# The inputs of the build above, for the CLI updates of `team start`
+# (app/routing/cli-versions.py runs podman build with the same arguments).
+- name: Write the build manifest for the CLI updates
+  ansible.builtin.copy:
+    content: >-
+      {{ {'base_image': assistant_team_image_base,
+          'revision': assistant_team_image_revision,
+          'build_dir': assistant_team_connector ~ '/build',
+          'registries': assistant_team_version_sources,
+          'antigravity_manifest': assistant_team_antigravity_manifest,
+          'images': dict(assistant_team_images | map(attribute='flavour') | zip(assistant_team_images))}
+         | to_nice_json }}
+    dest: "{{ assistant_team_build_manifest }}"
+    owner: "{{ assistant_team_user }}"
+    group: "{{ assistant_team_user }}"
+    mode: "0600"
