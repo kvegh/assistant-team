@@ -1,5 +1,24 @@
 # Design decisions history
 
+## 2.12.5: open the MCP port in the host firewall — 2026-12-23 CET
+
+Fix during the first TRA deployment (user direction 2026-12-22: "fix stuff
+along the way, the architecture is set"). The fourth "Deploy Assistant Team"
+run passed the native idle check; the MCP smoke test (`ansible.mcp` from the
+automation node) then timed out in "List the tools". Confirmed cause: the MCP
+server ran and listened on all addresses (HTTP 401 without a token on the TRA
+itself), but the TRA runs firewalld (zone public: ssh, cockpit, the CCNG proxy
+rule) and drops port 8443; from the hypervisor the port did not answer. The
+role's comment "AutoDeploy VMs have no host firewall" was wrong.
+Change: `tasks/mcp.yml` opens `assistant_team_mcp_port`/tcp in the default
+zone with the certified `redhat.rhel_system_roles.firewall` (pattern of the
+CCNG deployment). Agent choice: open the port for the internal network
+without a source restriction, because TLS and the bearer token protect the
+server and the user decision names the internal network as client path; a
+source rule would need a new private address variable. Removal: "Retire TRA"
+removes the VM; there is still no removal of the team alone (open gap).
+Commit: see follow-up entry.
+
 ## 2.12.4: team destroy removes read-only directories — 2026-12-23 CET
 
 Fix during the first TRA deployment (user direction 2026-12-22: "fix stuff

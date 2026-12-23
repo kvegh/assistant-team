@@ -72,8 +72,19 @@
   ansible.builtin.meta: flush_handlers
 
 # The server listens on all addresses (localhost for CCNG on the TRA, the
-# internal network for the ansible.mcp smoke test). AutoDeploy VMs have no
-# host firewall, so no port is opened.
+# internal network for the ansible.mcp smoke test from the automation node).
+# AutoDeploy VMs run firewalld (zone public), so the port is opened; TLS and
+# the bearer token protect it.
+- name: Open the MCP port in the host firewall
+  ansible.builtin.include_role:
+    name: redhat.rhel_system_roles.firewall
+  vars:
+    firewall:
+      - port: "{{ assistant_team_mcp_port }}/tcp"
+        state: enabled
+        permanent: true
+        runtime: true
+
 - name: Enable and start the MCP server
   become: true
   become_user: "{{ assistant_team_user }}"

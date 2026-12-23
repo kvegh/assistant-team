@@ -14,7 +14,7 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.12.4 source (2026-12-23 CET)
+## Current state — 2.12.5 source (2026-12-23 CET)
 
 **Source 2.12.0** (TRA target): the assistant team installs onto a selected,
 newly deployed TRA VM. Deploying the use case creates only the AAP objects;
@@ -28,7 +28,9 @@ functional test failed on a stale JSON read of the YAML project config
 because interpreter discovery picked the Python 3.12 the role installs (fixed
 in 2.12.2). The third run failed in the native idle check: Node crashed in the
 Gemini image without its ICU data (fixed in 2.12.3, image revision r2), and `team destroy` left the
-test project behind (fixed in 2.12.4; rerun pending). The former team VM path (inventory
+test project behind (fixed in 2.12.4). The fourth run passed the idle check;
+the MCP smoke test could not connect because firewalld blocked the port
+(fixed in 2.12.5; rerun pending). The former team VM path (inventory
 "Assistant Team", host `assistant-team`) is superseded; its AAP objects and
 the VM remain until a separate retirement decision.
 
@@ -65,6 +67,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 - 2.12.2: the install play pins the RHEL platform Python, so reruns work after the role installed Python 3.12.
 - 2.12.3: the Node.js harness images include `nodejs-full-i18n` (image revision r2); without it the Gemini CLI crashed at start.
 - 2.12.4: `team destroy` also removes the read-only plugin directories of Mistral Vibe.
+- 2.12.5: the role opens the MCP port in the TRA's firewalld.
 
 ### Open decisions and next steps (2026-12-22)
 
@@ -76,7 +79,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 | Git work in the shared workspace | proposal: one `git worktree` per worker, so a branch change does not affect the others | user decision |
 | Vault password files and the secrets repository in the project workspace | not provided; workers report this as a blocker | user decision (all visible workers would see the passwords) |
 | Shared login per account profile | proposal in [docs/flexible-roles-design.md](docs/flexible-roles-design.md) | user decision; until then avoid two roles on one Codex/Claude-account profile |
-| `team destroy` fails in the idle test cleanup (fallback removal works); containers ignore SIGTERM (10 s per stop) | known small issues | fix when convenient |
+| Containers ignore SIGTERM (10 s per stop) | known small issue (the `team destroy` failure is fixed in 2.12.4) | fix when convenient |
 
 ### Real-CLI fixes in 2.4.x
 - **Resource limits**: Codex role containers have `--memory=3072m`, all
@@ -267,7 +270,8 @@ installation: `playbooks/roles/assistant_team/tasks/mcp.yml`.
   JSON responses, on all addresses of the TRA host: `https://127.0.0.1:8443/mcp`
   for CCNG workers on the same host, the internal address for the
   `ansible.mcp` smoke test from AAP. No plain HTTP, also not on localhost
-  (user decisions 2026-12-22).
+  (user decisions 2026-12-22). The role opens the port in the TRA's
+  firewalld (zone public) with `redhat.rhel_system_roles.firewall`.
 - **TLS**: a self-signed server certificate (`CA:FALSE`, `serverAuth`, SAN
   `127.0.0.1`, `localhost` and the fixed internal addresses of the TRA
   flavours, 5 years; agent choice: all flavours, so any TRA can host it). Clients trust this
@@ -317,7 +321,7 @@ installation: `playbooks/roles/assistant_team/tasks/mcp.yml`.
   sessions read the entries; running sessions keep their configuration.
 - **Removal**: the server and the CCNG entries live only on the TRA VM;
   "Retire TRA" removes the VM. Open gaps: setting the token empty later does
-  not stop or remove an installed server or the CCNG entries; there is no
+  not stop or remove an installed server, its firewall port or the CCNG entries; there is no
   removal of the team alone from a TRA that stays.
 
 **Why custom code**: no Ansible module or existing tool serves the team
