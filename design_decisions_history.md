@@ -2,6 +2,8 @@
 
 ## 2.17.0 — Trust an MCP certificate authority — 2026-12-27 06:30 CET
 
+Verified on `main` in commit `3845a5d352bd7c75316f0f897381a3522e5d77aa`.
+
 The user approved this change on 2026-12-23 CET (exact time unknown).
 The AAP test used a self-signed server certificate directly. The RHEL
 system trust bundle did not accept that certificate as a trust anchor.
