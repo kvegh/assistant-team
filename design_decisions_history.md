@@ -1,5 +1,26 @@
 # Design decisions history
 
+## 2.17.0 — Trust an MCP certificate authority — 2026-12-27 06:30 CET
+
+The user approved this change on 2026-12-23 CET (exact time unknown).
+The AAP test used a self-signed server certificate directly. The RHEL
+system trust bundle did not accept that certificate as a trust anchor.
+The role now installs the dedicated CA certificate in the trust store.
+The server presents a separate certificate signed by the CA with
+`CA:FALSE` and `serverAuth`. Apply private configuration 0.14.0 first.
+
+Agent choice — Check all three TLS inputs before MCP installation and
+suppress output from this check to protect the key. Refresh trust after
+the CA file changes, before client registration. If registration fails
+first, a retry would see an unchanged file and skip the refresh.
+
+Local verification covered the certificate chain, key match, four valid
+endpoints, rejection of a wrong host name and the MCP Ansible task syntax.
+An isolated CA copy test with a simulated handler changed the file once.
+The second run made no changes. The full playbook syntax check requires
+the missing `ansible.controller.job_launch` module. The AAP upgrade, real
+trust refresh, second deployment and new Codex session remain unverified.
+
 ## 2.15.1 deployed and verified on tra-dev-v57 — 2026-12-23 CET
 
 Job 417 — Deploy Assistant Team (AAP v57, launched from this chat through the

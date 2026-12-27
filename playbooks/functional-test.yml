@@ -124,7 +124,7 @@
 
 # MCP smoke test with the ansible.mcp collection from the automation node
 # (user decisions 2026-12-22): the server listens on the internal network as
-# well as on localhost. TLS with the self-signed certificate as trust anchor
+# well as on localhost. TLS with the MCP CA certificate as trust anchor
 # (SSL_CERT_FILE from the credential "Assistant Team inputs"), bearer token,
 # the five tools, and the read tools on the real running projects:
 # list_projects, then status and the last 5 messages of each running project

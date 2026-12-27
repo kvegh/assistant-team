@@ -14,7 +14,13 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.16.0 source (2026-12-23 CET)
+## Current state — 2.17.0 source (2026-12-27 CET)
+
+**Source 2.17.0** uses a dedicated certificate authority (CA) for MCP.
+Update the private "Assistant Team inputs" credential type and credential
+from configuration 0.14.0 before running the new playbook with MCP enabled.
+Local certificate and credential checks passed. The AAP upgrade, RHEL trust
+refresh and a new Codex session still need live verification.
 
 **Source 2.16.0:** no guest firewall by design (user decision 2026-12-23:
 "internal networks and disconnected network VMs should have no firewall at
@@ -28,11 +34,12 @@ profile starts in automatic mode.
 **Deployed and verified on `tra-dev-v57`: 2.15.1** (Job 417 — Deploy
 Assistant Team on AAP v57, 2026-12-23 12:37–12:58 CET, `failed=0`,
 tra-dev-v57 ok=165 changed=27). The run restored codex-work from pool slot 3,
-started the MCP server, trusted its certificate, registered it for CCNG's
+started the MCP server, copied its certificate to the trust directory, registered it for CCNG's
 Codex (block) and Claude (entry already present, unchanged), and the
 `ansible.mcp` smoke test listed all five tools. Not yet verified: a CCNG
 session calling the tools (only new sessions read the entry) and Codex's
-acceptance of the self-signed certificate.
+acceptance of the certificate. A later check found that the system trust
+bundle did not trust the self-signed server certificate.
 
 **Operating state (user, 2026-12-23):** the only running assistant team is
 `devteam1` on `tra-dev-v57` (installed by "Deploy Assistant Team" on a TRA,
@@ -124,13 +131,14 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 - 2.14.0 (source): no pinned CLI versions; the deployment installs the newest CLIs and `team start` updates them (new image per release, previous image kept).
 - 2.15.0 (source): the runtime account gets the GitHub SSH key and `~/vpfs` (Vault password files, mode 0400), copied from the CCNG account on the same VM.
 - 2.16.0 (source): the MCP port opening of 2.12.5 is removed; the TRA has no guest firewall (AutoDeploy "Configure RHEL OS" stops firewalld).
+- 2.17.0 (source) adds separate MCP CA and server certificates for HTTPS.
 
 ### Open decisions and next steps (2026-12-22)
 
 | Topic | State | Next step |
 |---|---|---|
 | Run assistant-team on a TRA VM, cold resize | **implemented in source 2.12.0** (user decisions 2026-12-22); not run on AAP | deploy a new TRA (marker), apply the use case, run "Deploy Assistant Team" with `tra_vm_name`; retiring the old team VM and its AAP objects is a separate later user decision (no move of `devteam1`) |
-| MCP server on the VM for CCNG | **implemented in source 2.7.0**, CCNG client entries in 2.12.0 (decisions 2026-12-22: official MCP Python SDK from PyPI, read and write, HTTPS with a self-signed certificate, token, direct internal network) | first run on a TRA; check that Codex accepts the `CA:FALSE` certificate |
+| MCP server on the VM for CCNG | 2.15.1 passed the AAP tool check. Source 2.17.0 uses a dedicated CA for HTTPS. | Verify the AAP test and a new CCNG Codex session after deployment. |
 | Development tools for workers (`ansible-core`, `ansible-lint`, `yamllint`) | **implemented in source 2.11.0** (user decisions 2026-12-22: Red Hat RPMs in UBI 9 images, `ripgrep` from EPEL 9); workers install extras in their own home or the project workspace | first image build on the target (not built yet) |
 | Git work in the shared workspace | proposal: one `git worktree` per worker, so a branch change does not affect the others | user decision |
 | Vault password files and the secrets repository in the project workspace | not provided; workers report this as a blocker | user decision (all visible workers would see the passwords) |
@@ -402,13 +410,11 @@ installation: `playbooks/roles/assistant_team/tasks/mcp.yml`.
   (user decisions 2026-12-22). The TRA has no guest firewall by design
   (user decision 2026-12-23); the hypervisor firewall protects the internal
   network, TLS and the bearer token protect the port.
-- **TLS**: a self-signed server certificate (`CA:FALSE`, `serverAuth`, SAN
-  `127.0.0.1`, `localhost` and the fixed internal addresses of the TRA
-  flavours, 5 years; agent choice: all flavours, so any TRA can host it). Clients trust this
-  certificate file directly. Codex uses rustls/webpki, which rejects a server
-  certificate marked `CA:TRUE` (the `openssl req -x509` default); whether it
-  accepts this `CA:FALSE` form is verified at the CCNG registration. Fallback:
-  a small own CA.
+- **TLS** uses a dedicated self-signed CA (`CA:TRUE`). Clients trust its
+  certificate. The server presents a certificate signed by that CA
+  (`CA:FALSE`, `serverAuth`). Its subject alternative names must cover
+  `127.0.0.1`, `localhost` and each internal address that AAP uses as
+  `ansible_host`. Keep the CA signing key out of the deployment.
 - **Login**: every request needs `Authorization: Bearer <token>`; without it
   the server answers HTTP 401. One shared token (at least 32 characters).
 - **Tools**:
@@ -428,17 +434,18 @@ installation: `playbooks/roles/assistant_team/tasks/mcp.yml`.
   `~/ac-agents/mcp/private/` (mode 0600).
 - **Inputs** (credential "Assistant Team inputs", values Vault-encrypted in
   the private repository): `assistant_team_mcp_token`,
-  `assistant_team_mcp_certificate`, `assistant_team_mcp_key` (PEM). The
-  credential also sets `SSL_CERT_FILE` to the certificate for the job (trust
-  for `ansible.mcp`). Without a token the server is not installed.
+  `assistant_team_mcp_ca_certificate`, `assistant_team_mcp_certificate`
+  and `assistant_team_mcp_key`. The certificates and server key use PEM.
+  The credential sets `SSL_CERT_FILE` to the CA file for the AAP job.
+  An empty token skips MCP installation and client registration.
 - **Dependencies**: `app/mcp/requirements.txt` pins the direct dependency
   `mcp==2.4.0`; pip resolves the transitive packages within the SDK's ranges.
   Agent choice: the workstation has no pip and no Python 3.11+, so a full lock
   file is written after the first installation from the installed versions.
 - **Summary scope**: the summarizer and observer read only messages between
   roles, so `summary` does not include messages from `ccng`; `messages` does.
-- **CCNG client side** (2.12.0, `tasks/ccng.yml`, only with a token): the
-  certificate becomes the system trust anchor
+- **CCNG client side** (`tasks/ccng.yml`, only with a token): the
+  role replaces the old server certificate with the CA certificate at
   `/etc/pki/ca-trust/source/anchors/assistant-team-mcp.crt`
   (`update-ca-trust extract`; Codex uses the system store, Claude on a TRA
   reads the system bundle through `NODE_EXTRA_CA_CERTS`). Codex: a managed
@@ -460,9 +467,9 @@ command, the project database (read-only) and the broker socket. The SDK's
 own bearer authentication expects an OAuth authorization server; a small
 token check in front of the app is used instead.
 
-**Tested scope** (`playbooks/functional-test.yml`, last plays, `ansible.mcp`
+**Functional test** (`playbooks/functional-test.yml`, last plays, `ansible.mcp`
 1.1.1 from the automation node over the internal network): TLS with the
-certificate as trust anchor, bearer token, the five tools, `list_projects`,
+CA file, bearer token, the five tools, `list_projects`,
 then `status` and the last 5 messages of every running project, and the
 refusal of `send_message` for an unknown project. **Not covered**: a real
 `send_message` (it would write into a team's discussion), `summary`, the HTTP
@@ -470,6 +477,11 @@ refusal of `send_message` for an unknown project. **Not covered**: a real
 calls by user decision) and the localhost path of the CCNG workers.
 Prerequisite: `ansible.mcp` and `ansible.utils` in the target AAP's hub
 (AutoDeploy Base list).
+
+After an authorized deployment, also open a new Codex session on the VM.
+Call `assistant_team.list_projects` over the registered loopback URL. Expect
+a project list or an empty result without a TLS error. The AAP test uses
+its own CA file, so it cannot establish that the VM trusts the CA.
 
 ## Repository layout
 

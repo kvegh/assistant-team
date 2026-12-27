@@ -3,6 +3,10 @@
 A team of native AI coding CLIs (Claude Code, Codex, Gemini CLI, Mistral Vibe,
 Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 
+- **2.17.0** adds a dedicated MCP CA. Apply the private credential changes
+  from 0.14.0 before deployment. The AAP test uses a CA file. Verify system
+  trust separately with `list_projects` in a new Codex session. Both live
+  checks are pending. See [MCP server for CCNG](README.md#mcp-server-for-ccng).
 - **2.15.0** (source, not run on AAP): the runtime account gets the TRA Git
   key and `~/vpfs` (Vault password files, mode 0400), copied from the CCNG
   account on the same VM. Deploy TRA must run first.
@@ -33,11 +37,10 @@ Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 - **2.10.0** (source, not deployed): project config in YAML; a role leads only
   when marked `teamleader: true`; role key `agent_profile` (old JSON configs
   still work).
-- **2.9.0** (source, not deployed): MCP server for CCNG on port 8443 (HTTPS,
-  self-signed certificate, bearer token) on localhost and the internal
-  network: read the discussion, status and summary, send messages to a
-  role; smoke test with `ansible.mcp`. Moving onto a new TRA VM with a cold
-  resize (decided, in progress).
+- **MCP server for CCNG** uses HTTPS on port 8443 and a bearer token.
+  Clients can read the discussion, status and summary or send messages
+  to a role. The `ansible.mcp` test uses the internal network. CCNG
+  uses localhost.
 - **2.6.0** (deployed and verified on v49, 2026-12-21, Job 214): `team watch`
   shows a colored header and closing line with send time (Austrian time) and
   `sender -> receiver` for each message (2.5.x/2.6.0).

@@ -42,9 +42,10 @@ assistant_team_gcloud: true
 
 # MCP server for CCNG (README "MCP server for CCNG"). Installed only when the
 # token is set. Secret inputs (credential "Assistant Team inputs"): the bearer
-# token (at least 32 characters) and the self-signed server certificate and
-# its private key (PEM). Empty token: no MCP server.
+# token (at least 32 characters), a self-signed CA certificate, and a server
+# certificate/key pair signed by that CA (PEM). Empty token: no MCP server.
 assistant_team_mcp_token: ""
+assistant_team_mcp_ca_certificate: ""
 assistant_team_mcp_certificate: ""
 assistant_team_mcp_key: ""
 assistant_team_mcp_port: 8443

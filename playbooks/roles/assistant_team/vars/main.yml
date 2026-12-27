@@ -22,7 +22,7 @@ assistant_team_vm_size:
   disk_gib: 40
 # The size target of the first run, reused by later runs (tasks/tra.yml).
 assistant_team_vm_target_file: /etc/assistant-team-vm-size.json
-# System trust anchor of the MCP server certificate for CCNG (tasks/ccng.yml).
+# System trust anchor for the MCP CA used by CCNG (tasks/ccng.yml).
 assistant_team_mcp_trust_anchor: /etc/pki/ca-trust/source/anchors/assistant-team-mcp.crt
 
 # Environment of the tasks that run as the runtime account and talk to its

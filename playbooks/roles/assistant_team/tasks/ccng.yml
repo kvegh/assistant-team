@@ -2,7 +2,7 @@
 # CCNG client side of the MCP server (user decisions 2026-12-22): CCNG's
 # Codex and Claude workers on the same TRA reach the server at
 # https://127.0.0.1:<port>/mcp. Runs after mcp.yml, only with a token.
-# - The server certificate becomes a system trust anchor: Codex uses the
+# - The MCP CA certificate becomes a system trust anchor: Codex uses the
 #   system trust store; Claude on a TRA reads the system bundle through
 #   NODE_EXTRA_CA_CERTS (TRA use case).
 # - Codex: one managed block in CODEX_HOME/config.toml with its own marker;
@@ -11,14 +11,19 @@
 # Removal: setting the token empty later does not remove these entries (same
 # open gap as the server, README "MCP server for CCNG").
 
-- name: Trust the MCP server certificate system-wide
+- name: Trust the MCP certificate authority system-wide
   ansible.builtin.copy:
-    content: "{{ assistant_team_mcp_certificate | trim }}\n"
+    content: "{{ assistant_team_mcp_ca_certificate | trim }}\n"
     dest: "{{ assistant_team_mcp_trust_anchor }}"
     owner: root
     group: root
     mode: "0644"
   notify: Refresh the system CA trust
+
+# If registration fails, the next run sees an unchanged CA file and will
+# not notify the handler again. Load the new CA before registering clients.
+- name: Apply the new MCP CA before client registration
+  ansible.builtin.meta: flush_handlers
 
 - name: Register the MCP server for CCNG's Codex and Claude
   become: true

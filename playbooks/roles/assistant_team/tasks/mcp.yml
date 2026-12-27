@@ -6,6 +6,16 @@
 # Reason for custom code: no module serves the team discussion over MCP.
 # Justification: [MCP server](../../../../README.md#mcp-server-for-ccng).
 
+- name: Require the MCP certificate chain inputs
+  ansible.builtin.assert:
+    that:
+      - assistant_team_mcp_ca_certificate | default('', true) | trim | length > 0
+      - assistant_team_mcp_certificate | default('', true) | trim | length > 0
+      - assistant_team_mcp_key | default('', true) | trim | length > 0
+    fail_msg: Set the MCP CA certificate, server certificate and server key in the Assistant Team inputs credential.
+    quiet: true
+  no_log: true
+
 - name: Create the MCP server directories
   ansible.builtin.file:
     path: "{{ item }}"
