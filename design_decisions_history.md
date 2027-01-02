@@ -26,6 +26,7 @@ Verification: YAML parse; `ansible-playbook --syntax-check` of
 `deploy.yml` and `functional-test.yml` with temporary stub modules for the
 collections that are not installed locally. Not run: the AAP project sync
 with `community.general`, "Deploy Assistant Team" and the functional test.
+Implementation commit: `a39662a9c53084cbfd83dd68f16cee4e3488f85a`.
 
 ## 2.17.0 — Trust an MCP certificate authority — 2026-12-27 06:30 CET
 
