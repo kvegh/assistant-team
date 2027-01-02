@@ -15,3 +15,9 @@ collections:
   # (tasks/tra.yml). Same pin as the AutoDeploy Base project.
   - name: ansible.controller
     version: 4.8.11
+  # Community: git_config_info and git_config copy the CCNG account's Git
+  # author identity to the runtime account (tasks/tra_secrets.yml); no
+  # certified collection manages Git configuration. Same pin as the
+  # AutoDeploy Base project.
+  - name: community.general
+    version: 13.5.0

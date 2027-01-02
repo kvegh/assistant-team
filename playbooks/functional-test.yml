@@ -7,7 +7,8 @@
 #   2. `team setup --list` shows all eight login profiles installed (and,
 #      for information, which have saved credentials);
 #   3. the runtime account authenticates to GitHub over SSH with the TRA
-#      Git key and has Vault password files in ~/vpfs with mode 0400;
+#      Git key, has a global Git author identity (user.name, user.email)
+#      and has Vault password files in ~/vpfs with mode 0400;
 #   4. validate_projects.py (application): disposable projects with dummy
 #      harnesses: the default team and a custom roster with a hidden worker
 #      are created, started (one container per role), exchange broker
@@ -89,6 +90,19 @@
           register: test_github
           changed_when: false
           failed_when: test_github.stderr is not search('successfully authenticated')
+
+        - name: Read the Git author identity of the runtime account
+          community.general.git_config_info:
+            name: "user.{{ item }}"
+            scope: global
+          loop: [name, email]
+          register: test_git_identity
+
+        - name: The runtime account has a global Git user.name and user.email
+          ansible.builtin.assert:
+            that: test_git_identity.results | map(attribute='config_value') | select | list | length == 2
+            fail_msg: The runtime account has no global Git user.name or user.email.
+            quiet: true
 
         - name: Find the Vault password files of the runtime account
           ansible.builtin.find:

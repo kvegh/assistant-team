@@ -16,7 +16,7 @@
 - name: Prepare the container host
   ansible.builtin.import_tasks: host.yml
 
-- name: Copy the GitHub SSH key and the Vault password files from the CCNG account
+- name: Copy the GitHub SSH key, the Vault password files and the Git identity from the CCNG account
   ansible.builtin.import_tasks: tra_secrets.yml
 
 - name: Look up the newest CLI versions

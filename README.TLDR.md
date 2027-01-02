@@ -3,6 +3,9 @@
 A team of native AI coding CLIs (Claude Code, Codex, Gemini CLI, Mistral Vibe,
 Antigravity) on one RHEL VM, connected by the Agents Connector broker.
 
+- **2.18.0** (source, not run on AAP): the runtime account commits with the
+  CCNG account's global Git `user.name` and `user.email`, read on the VM.
+  "Setup Claude agent" must set them first.
 - **2.17.0** adds a dedicated MCP CA. Apply the private credential changes
   from 0.14.0 before deployment. The AAP test uses a CA file. Verify system
   trust separately with `list_projects` in a new Codex session. Both live

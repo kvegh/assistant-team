@@ -1,5 +1,32 @@
 # Design decisions history
 
+## 2.18.0 — Same Git author identity as the CCNG account — 2027-01-02 02:30 CET
+
+User decision (2027-01-02, exact time unknown, relayed by the coordinating
+agent): after "Deploy Assistant Team", the runtime account commits with the
+same Git author identity as the CCNG account (the user's own name and
+email, "so far"). A parallel TRA change makes "Setup Claude agent" set the
+CCNG account's global `user.name` and `user.email`.
+
+Changes: `tasks/tra_secrets.yml` reads both values from the CCNG account
+on the VM, fails with "Run Setup Claude agent first" when one is missing,
+and sets them as the runtime account's global values. The functional test
+checks that the runtime account has both values. The values are read on
+every run and are in no repository.
+
+Agent choice — Use `community.general.git_config_info` and
+`community.general.git_config` instead of `git config` commands. No
+certified collection manages Git configuration. This adds
+`community.general` 13.5.0 to `collections/requirements.yml`, the same pin
+as the AutoDeploy Base project on the same hub. The alternative, a
+`command` task with `changed_when`, needs no new collection but is not
+idempotent by module design.
+
+Verification: YAML parse; `ansible-playbook --syntax-check` of
+`deploy.yml` and `functional-test.yml` with temporary stub modules for the
+collections that are not installed locally. Not run: the AAP project sync
+with `community.general`, "Deploy Assistant Team" and the functional test.
+
 ## 2.17.0 — Trust an MCP certificate authority — 2026-12-27 06:30 CET
 
 Verified on `main` in commit `3845a5d352bd7c75316f0f897381a3522e5d77aa`.

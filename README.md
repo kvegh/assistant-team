@@ -14,7 +14,15 @@ application (`app/`). Configuration and secrets are in the private companion
 repository `assistant-team-secrets`. Short version: [README.TLDR.md](README.TLDR.md).
 Decisions and earlier designs: [design_decisions_history.md](design_decisions_history.md).
 
-## Current state — 2.17.0 source (2026-12-27 CET)
+## Current state — 2.18.0 source (2027-01-02 CET)
+
+**Source 2.18.0** (Git author identity, user decision 2027-01-02): the
+runtime account commits with the same global Git `user.name` and
+`user.email` as the CCNG account. The deployment reads them from the CCNG
+account on the VM ("Setup Claude agent" sets them) and fails with a clear
+message when they are missing. No repository holds the values. Uses
+`community.general` 13.5.0 (new requirement). Ansible syntax check passed
+with stub modules; not run on AAP yet.
 
 **Source 2.17.0** uses a dedicated certificate authority (CA) for MCP.
 Update the private "Assistant Team inputs" credential type and credential
@@ -132,6 +140,7 @@ Version history since 2.3.0 (details: [decision history](design_decisions_histor
 - 2.15.0 (source): the runtime account gets the GitHub SSH key and `~/vpfs` (Vault password files, mode 0400), copied from the CCNG account on the same VM.
 - 2.16.0 (source): the MCP port opening of 2.12.5 is removed; the TRA has no guest firewall (AutoDeploy "Configure RHEL OS" stops firewalld).
 - 2.17.0 (source) adds separate MCP CA and server certificates for HTTPS.
+- 2.18.0 (source): the runtime account gets the CCNG account's global Git author identity (`user.name`, `user.email`).
 
 ### Open decisions and next steps (2026-12-22)
 
@@ -511,7 +520,8 @@ Prerequisites:
   slot (since 2.13.0);
 - "Setup Claude agent" (workflow "Deploy TRA") completed for this TRA
   (since 2.15.0): it installs the TRA Git key and `~/vpfs` for the CCNG
-  account, and this deployment copies them. Without them the deployment
+  account, and this deployment copies them. Since 2.18.0 it must also have
+  set the CCNG account's global Git `user.name` and `user.email`. Without them the deployment
   fails at the copy step (after the resize) with a message that names the
   missing files.
 
@@ -547,7 +557,9 @@ Steps:
    5. copies the TRA Git key (`~/.ssh/id_tra_git`, mode `0600`), the
       GitHub host key and the Vault password files (`~/vpfs/*`, mode `0400`)
       from the CCNG account (`assistant_team_ccng_user`) to the runtime
-      account and routes GitHub SSH through the key
+      account and routes GitHub SSH through the key; gives the runtime
+      account the CCNG account's global Git `user.name` and `user.email`
+      (since 2.18.0, user decision 2027-01-02)
       (`roles/assistant_team/tasks/tra_secrets.yml`; user decision
       2026-12-23, one source for the secrets);
       installs or converges the assistant team, writes the codex-work login
@@ -612,7 +624,8 @@ run and job template "Assistant Team - Functional Test".
 - Command (by hand): `ansible-playbook -i <inventory> -e tra_vm_name=<TRA> -e assistant_team_user=<account> playbooks/functional-test.yml`.
 - Expected: `team --help` lists the project commands; `team setup --list`
   shows all eight profiles installed; the runtime account authenticates to
-  GitHub over SSH and has Vault password files in `~/vpfs` with mode `0400`;
+  GitHub over SSH, has a global Git `user.name` and `user.email` and has
+  Vault password files in `~/vpfs` with mode `0400`;
   `validate_projects.py` checks that a
   broken config names its file and that a version 1 config is read with
   orchestrator as lead (without starting it), then creates two disposable
